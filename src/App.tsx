@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './services/supabase'
+import Logo from './components/Logo'
 import Home from './pages/Home'
 import Menu from './pages/Menu'
 import Dashboard from './pages/Dashboard'
@@ -10,6 +11,7 @@ import { Login, Register, Reset } from './pages/Auth'
 export default function App() {
   const [session, setSession] = useState<Session | null>()
   const go = useNavigate()
+  const bare = ['/login', '/register', '/reset'].includes(useLocation().pathname)
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
@@ -21,16 +23,16 @@ export default function App() {
   if (session === undefined) return <p className="p-6">Loading…</p>
   return (
     <>
-      <nav className="flex flex-wrap gap-4 border-b border-stone-700 p-4">
-        <Link to="/" className="mr-auto font-serif text-2xl font-bold">Dine<span className="text-orange-400">Flow</span></Link>
+      {!bare && <nav className="flex flex-wrap items-center gap-4 border-b border-stone-700 p-4">
+        <Link to="/" className="mr-auto"><Logo /></Link>
         <Link to="/">Home</Link>
         {session ? <>
           <Link to="/menu">Menu</Link>
           <Link to="/dashboard">Dashboard</Link>
           <button onClick={async () => { await supabase.auth.signOut(); go('/') }}>Logout</button>
         </> : <><Link to="/login">Login</Link><Link to="/register">Register</Link></>}
-      </nav>
-      <main className="mx-auto max-w-6xl p-4">
+      </nav>}
+      <main className={bare ? '' : 'mx-auto max-w-6xl p-4'}>
         <Routes>
           <Route path="/" element={<Home loggedIn={!!session} />} />
           <Route path="/menu" element={session ? <Menu /> : <Navigate to="/login" />} />
