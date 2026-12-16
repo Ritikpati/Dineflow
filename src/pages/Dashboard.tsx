@@ -31,9 +31,9 @@ export default function Dashboard({ userId }: { userId: string }) {
       <h1>Welcome back{p.full_name && `, ${p.full_name.split(' ')[0]}`}!</h1>
       <p className="mt-2 text-lg">Your dining experience starts here.</p>
       <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        {[['/menu', 'order-food', 'Order Food', 'Explore the menu and add your favourite dishes.', 'Order'],
-          ['/book', 'book-table', 'Book a Table', 'Choose your date, time and table.', 'Reserve'],
-          ['/orders', 'my-orders', 'My Orders', 'See your food orders and history.', 'Track']].map(([to, img, title, text, action]) => (
+        {[['/menu', 'dishes/chicken-biryani', 'Order Food', 'Explore the menu and add your favourite dishes.', 'Order'],
+          ['/book', 'hero', 'Book a Table', 'Choose your date, time and table.', 'Reserve'],
+          ['/orders', 'dishes/masala-dosa', 'My Orders', 'See your food orders and history.', 'Track']].map(([to, img, title, text, action]) => (
           <Link key={to} to={to} className="rounded-2xl border border-stone-700 bg-black p-3">
             <div className="aspect-[5/4] overflow-hidden rounded-xl bg-stone-800">
               <img src={`/${img}.jpg`} alt="" className="h-full w-full object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
