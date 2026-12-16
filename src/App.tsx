@@ -32,7 +32,7 @@ export default function App() {
           <button onClick={async () => { await supabase.auth.signOut(); go('/') }}>Logout</button>
         </> : <><Link to="/login">Login</Link><Link to="/register">Register</Link></>}
       </nav>}
-      <main className={bare ? '' : 'mx-auto max-w-6xl p-4'}>
+      <main className={bare ? '' : 'w-full p-4 lg:px-8'}>
         <Routes>
           <Route path="/" element={<Home loggedIn={!!session} />} />
           <Route path="/menu" element={session ? <Menu /> : <Navigate to="/login" />} />
