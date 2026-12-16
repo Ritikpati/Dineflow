@@ -62,9 +62,9 @@ export default function Home({ loggedIn }: { loggedIn: boolean }) {
           <Link to={loggedIn ? '/menu' : '/login'} className="btn">See what’s cooking</Link>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <img src="/dishes/chicken-biryani.jpg" alt="Chicken biryani" className="col-span-2 h-48 w-full rounded-2xl object-cover" />
-          <img src="/dishes/masala-dosa.jpg" alt="Masala dosa" className="h-32 w-full rounded-2xl object-cover" />
-          <img src="/dishes/paneer-tikka.jpg" alt="Paneer tikka" className="h-32 w-full rounded-2xl object-cover" />
+          <img src="/dishes/good-food.jpg" alt="Chicken biryani" className="col-span-2 h-48 w-full rounded-2xl object-cover" />
+          {/* <img src="/dishes/masala-dosa.jpg" alt="Masala dosa" className="h-32 w-full rounded-2xl object-cover" />
+          <img src="/dishes/paneer-tikka.jpg" alt="Paneer tikka" className="h-32 w-full rounded-2xl object-cover" /> */}
         </div>
       </section>
       <section className="mt-10">
