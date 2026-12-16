@@ -47,6 +47,7 @@ export default function Dashboard({ userId }: { userId: string }) {
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {counts.map(([l, n]) => <div key={l} className="card"><p className="text-2xl font-bold">{n}</p>{l}</div>)}
       </div>
+      <Link to="/bookings" className="btn mt-4 inline-block">My Bookings</Link>
       <h2>My profile</h2>
       <form onSubmit={save} className="max-w-sm space-y-3">
         <input className="field" aria-label="Full name" required value={p.full_name} onChange={e => setP({ ...p, full_name: e.target.value })} />

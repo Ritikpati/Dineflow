@@ -28,9 +28,6 @@ export default function App() {
       {!bare && <nav className="flex flex-wrap items-center gap-4 border-b border-stone-700 p-4">
         <Link to="/" className="mr-auto"><Logo /></Link>
         {session ? <>
-          <Link to="/menu">Menu</Link>
-          <Link to="/book">Book a Table</Link>
-          <Link to="/bookings">My Bookings</Link>
           <Link to="/dashboard">Dashboard</Link>
           <button onClick={async () => { await supabase.auth.signOut(); go('/') }}>Logout</button>
         </> : <><Link to="/">Home</Link><Link to="/login">Login</Link><Link to="/register">Register</Link></>}
