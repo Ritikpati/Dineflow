@@ -5,6 +5,7 @@ import { supabase } from './services/supabase'
 import Logo from './components/Logo'
 import Book, { Bookings } from './pages/Book'
 import Orders from './pages/Orders'
+import Home from './pages/Home'
 import Menu from './pages/Menu'
 import Dashboard from './pages/Dashboard'
 import { Login, Register, Reset } from './pages/Auth'
@@ -26,14 +27,13 @@ export default function App() {
     <>
       {!bare && <nav className="flex flex-wrap items-center gap-4 border-b border-stone-700 p-4">
         <Link to="/" className="mr-auto"><Logo /></Link>
-        <Link to="/">Home</Link>
         {session ? <>
           <Link to="/menu">Menu</Link>
           <Link to="/book">Book a Table</Link>
           <Link to="/bookings">My Bookings</Link>
           <Link to="/dashboard">Dashboard</Link>
           <button onClick={async () => { await supabase.auth.signOut(); go('/') }}>Logout</button>
-        </> : <><Link to="/login">Login</Link><Link to="/register">Register</Link></>}
+        </> : <><Link to="/">Home</Link><Link to="/login">Login</Link><Link to="/register">Register</Link></>}
       </nav>}
       <main className={bare ? '' : 'w-full p-4 lg:px-8'}>
         <Routes>
