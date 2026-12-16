@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from '../services/supabase'
 
 export default function Dashboard({ userId }: { userId: string }) {
@@ -27,7 +28,22 @@ export default function Dashboard({ userId }: { userId: string }) {
   }
   return (
     <>
-      <h1>Welcome{p.full_name && `, ${p.full_name}`}</h1>
+      <h1>Welcome back{p.full_name && `, ${p.full_name.split(' ')[0]}`}!</h1>
+      <p className="mt-2 text-lg">Your dining experience starts here.</p>
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        {[['/menu', 'order-food', 'Order Food', 'Explore the menu and add your favourite dishes.', 'Order'],
+          ['/book', 'book-table', 'Book a Table', 'Choose your date, time and table.', 'Reserve'],
+          ['/orders', 'my-orders', 'My Orders', 'See your food orders and history.', 'Track']].map(([to, img, title, text, action]) => (
+          <Link key={to} to={to} className="rounded-2xl border border-stone-700 bg-black p-3">
+            <div className="aspect-[5/4] overflow-hidden rounded-xl bg-stone-800">
+              <img src={`/${img}.jpg`} alt="" className="h-full w-full object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
+            </div>
+            <h3 className="mt-3 text-xl font-bold">{title}</h3>
+            <p className="my-2 text-sm text-stone-300">{text}</p>
+            <span className="rounded-full bg-green-950 px-3 py-1 text-sm text-green-400">{action}</span>
+          </Link>
+        ))}
+      </div>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {counts.map(([l, n]) => <div key={l} className="card"><p className="text-2xl font-bold">{n}</p>{l}</div>)}
       </div>

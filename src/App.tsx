@@ -3,6 +3,8 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-r
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './services/supabase'
 import Logo from './components/Logo'
+import Book, { Bookings } from './pages/Book'
+import Orders from './pages/Orders'
 import Home from './pages/Home'
 import Menu from './pages/Menu'
 import Dashboard from './pages/Dashboard'
@@ -28,6 +30,8 @@ export default function App() {
         <Link to="/">Home</Link>
         {session ? <>
           <Link to="/menu">Menu</Link>
+          <Link to="/book">Book a Table</Link>
+          <Link to="/bookings">My Bookings</Link>
           <Link to="/dashboard">Dashboard</Link>
           <button onClick={async () => { await supabase.auth.signOut(); go('/') }}>Logout</button>
         </> : <><Link to="/login">Login</Link><Link to="/register">Register</Link></>}
@@ -40,6 +44,9 @@ export default function App() {
           <Route path="/register" element={session ? <Navigate to="/dashboard" /> : <Register />} />
           <Route path="/reset" element={<Reset />} />
           <Route path="/dashboard" element={session ? <Dashboard userId={session.user.id} /> : <Navigate to="/login" />} />
+          <Route path="/book" element={session ? <Book /> : <Navigate to="/login" />} />
+          <Route path="/bookings" element={session ? <Bookings /> : <Navigate to="/login" />} />
+          <Route path="/orders" element={session ? <Orders userId={session.user.id} /> : <Navigate to="/login" />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
