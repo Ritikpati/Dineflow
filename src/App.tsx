@@ -1,32 +1,46 @@
 import { useEffect, useState } from 'react'
+import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import type { Session } from '@supabase/supabase-js'
 import { supabase } from './services/supabase'
-
-type Table = { id: string; table_number: number; seating_capacity: number; table_type: string }
+import Home from './pages/Home'
+import Menu from './pages/Menu'
+import Dashboard from './pages/Dashboard'
+import { Login, Register, Reset } from './pages/Auth'
 
 export default function App() {
-  const [tables, setTables] = useState<Table[]>([])
-  const [status, setStatus] = useState('Loading tables…')
+  const [session, setSession] = useState<Session | null>()
+  const go = useNavigate()
   useEffect(() => {
-    supabase.from('restaurant_tables').select('id,table_number,seating_capacity,table_type')
-      .eq('is_active', true).order('table_number')
-      .then(({ data, error }) => {
-        if (error) return setStatus(`Could not load tables: ${error.message}`)
-        setTables(data)
-        setStatus(data.length ? '' : 'No tables yet. Run the database migration.')
-      })
+    supabase.auth.getSession().then(({ data }) => setSession(data.session))
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s)
+      if (event === 'PASSWORD_RECOVERY') go('/reset')
+    })
+    return () => data.subscription.unsubscribe()
   }, [])
+  if (session === undefined) return <p className="p-6">Loading…</p>
   return (
-    <main className="min-h-screen bg-stone-900 p-6 text-amber-50">
-      <h1 className="mb-4 text-3xl font-bold">DineFlow tables</h1>
-      {status && <p>{status}</p>}
-      <ul className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        {tables.map(t => (
-          <li key={t.id} className="rounded-lg border border-amber-500 p-4">
-            <b>Table {t.table_number}</b>
-            <p>{t.seating_capacity} seats, {t.table_type}</p>
-          </li>
-        ))}
-      </ul>
-    </main>
+    <>
+      <nav className="flex flex-wrap gap-4 border-b border-stone-700 p-4">
+        <Link to="/" className="mr-auto font-serif text-2xl font-bold">Dine<span className="text-orange-400">Flow</span></Link>
+        <Link to="/">Home</Link>
+        {session ? <>
+          <Link to="/menu">Menu</Link>
+          <Link to="/dashboard">Dashboard</Link>
+          <button onClick={async () => { await supabase.auth.signOut(); go('/') }}>Logout</button>
+        </> : <><Link to="/login">Login</Link><Link to="/register">Register</Link></>}
+      </nav>
+      <main className="mx-auto max-w-6xl p-4">
+        <Routes>
+          <Route path="/" element={<Home loggedIn={!!session} />} />
+          <Route path="/menu" element={session ? <Menu /> : <Navigate to="/login" />} />
+          <Route path="/login" element={session ? <Navigate to="/dashboard" /> : <Login />} />
+          <Route path="/register" element={session ? <Navigate to="/dashboard" /> : <Register />} />
+          <Route path="/reset" element={<Reset />} />
+          <Route path="/dashboard" element={session ? <Dashboard userId={session.user.id} /> : <Navigate to="/login" />} />
+          <Route path="*" element={<Navigate to="/" />} />
+        </Routes>
+      </main>
+    </>
   )
 }

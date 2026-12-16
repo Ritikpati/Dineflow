@@ -1,1 +1,7 @@
 @import "tailwindcss";
+body { @apply bg-stone-900 text-amber-50; }
+.btn { @apply inline-block cursor-pointer rounded-lg bg-orange-500 px-4 py-2 font-semibold text-stone-950 disabled:opacity-50; }
+.card { @apply rounded-xl border border-amber-500/40 bg-stone-800 p-4; }
+.field { @apply w-full rounded-lg border border-stone-600 bg-stone-800 p-2; }
+h1 { @apply text-3xl font-bold; }
+h2 { @apply mt-10 mb-3 text-2xl font-semibold text-amber-400; }

@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react'
+import { supabase } from '../services/supabase'
+
+type Food = { id: string; name: string; description: string | null; price: number; image_url: string | null; food_categories: { category_name: string } }
+
+export default function Menu() {
+  const [items, setItems] = useState<Food[]>([])
+  const [note, setNote] = useState('Loading menu…')
+  const [search, setSearch] = useState('')
+  const [category, setCategory] = useState('')
+  const [sort, setSort] = useState('')
+  const [cart, setCart] = useState<Record<string, number>>(() => { try { return JSON.parse(localStorage.getItem('cart') || '{}') } catch { return {} } })
+  useEffect(() => {
+    supabase.from('food_items').select('*, food_categories(category_name)').eq('availability', true).order('name')
+      .then(({ data, error }) => { setItems((data as Food[]) ?? []); setNote(error ? error.message : data?.length ? '' : 'No dishes yet.') })
+  }, [])
+  useEffect(() => localStorage.setItem('cart', JSON.stringify(cart)), [cart])
+  const change = (id: string, by: number) => setCart(c => {
+    const next = { ...c, [id]: (c[id] ?? 0) + by }
+    if (next[id] <= 0) delete next[id]
+    return next
+  })
+  const shown = items.filter(i => i.name.toLowerCase().includes(search.toLowerCase()) && (!category || i.food_categories.category_name === category))
+  if (sort) shown.sort((a, b) => (sort === 'low' ? a.price - b.price : b.price - a.price))
+  const inCart = items.filter(i => cart[i.id])
+  const subtotal = inCart.reduce((s, i) => s + i.price * cart[i.id], 0)
+  const tax = subtotal * 0.05
+  return (
+    <>
+      <h1>Menu</h1>
+      <div className="my-4 grid gap-2 sm:grid-cols-3">
+        <input className="field" placeholder="Search dishes" value={search} onChange={e => setSearch(e.target.value)} />
+        <select className="field" value={category} onChange={e => setCategory(e.target.value)}>
+          <option value="">All categories</option>
+          {[...new Set(items.map(i => i.food_categories.category_name))].map(c => <option key={c}>{c}</option>)}
+        </select>
+        <select className="field" value={sort} onChange={e => setSort(e.target.value)}>
+          <option value="">Sort by name</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option>
+        </select>
+      </div>
+      <p>{note || (!shown.length && 'No dishes match.')}</p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {shown.map(i => (
+          <div key={i.id} className="card">
+            {i.image_url && <img src={i.image_url} alt={i.name} className="mb-2 h-32 w-full rounded object-cover" />}
+            <b>{i.name}</b>
+            <p className="text-sm text-stone-400">{i.food_categories.category_name}</p>
+            <details><summary>Details</summary>{i.description}</details>
+            <p className="my-2">₹{i.price}</p>
+            <button className="btn" onClick={() => change(i.id, 1)}>Add to cart</button>
+          </div>
+        ))}
+      </div>
+      <h2>Your cart</h2>
+      {!inCart.length ? <p>Your cart is empty.</p> : <div className="card">
+        {inCart.map(i => (
+          <p key={i.id} className="mb-2 flex gap-3">
+            <span className="mr-auto">{i.name}</span>
+            <button aria-label="Decrease" onClick={() => change(i.id, -1)}>−</button>{cart[i.id]}
+            <button aria-label="Increase" onClick={() => change(i.id, 1)}>+</button>
+            <button className="underline" onClick={() => change(i.id, -cart[i.id])}>Remove</button>
+          </p>
+        ))}
+        <p>Subtotal ₹{subtotal.toFixed(2)}, estimated tax (5%) ₹{tax.toFixed(2)}</p>
+        <p className="font-bold">Total ₹{(subtotal + tax).toFixed(2)}</p>
+        <p className="text-sm text-stone-400">Online ordering and payment are coming soon.</p>
+      </div>}
+    </>
+  )
+}
