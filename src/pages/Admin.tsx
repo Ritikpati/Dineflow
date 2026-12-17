@@ -40,7 +40,7 @@ export default function Admin() {
   if (state === 'loading') return <p>Loading…</p>
   if (state === 'login') return (
     <div className="fixed inset-0 z-50 flex overflow-y-auto bg-stone-950 bg-cover bg-center p-4" style={{ backgroundImage: "linear-gradient(#0c0a0999,#0c0a09cc), url('/admin-bg.jpg')" }}>
-      <form onSubmit={login} className="m-auto w-full max-w-md space-y-4 rounded-3xl border border-white/20 bg-stone-900/70 p-8 backdrop-blur">
+      <form onSubmit={login} className="w-full max-w-md space-y-4 rounded-3xl border border-white/20 bg-stone-900/70 p-8 backdrop-blur">
         {/* <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 text-3xl">🍴</div> */}
         <img src="/logo.png" alt={`${restaurant} logo`} className="mx-auto h-16 w-16 rounded-2xl object-contain" />
         <div className="text-center">
