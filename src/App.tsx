@@ -26,7 +26,7 @@ export default function App() {
   if (session === undefined) return <p className="p-6">Loading…</p>
   return (
     <>
-      {!bare && <nav className="flex flex-wrap items-center gap-4 border-b border-stone-700 p-4">
+      {!bare && window.location.pathname !== '/admin' && <nav className="flex flex-wrap items-center gap-4 border-b border-stone-700 p-4">
         <Link to="/" className="mr-auto"><Logo /></Link>
         {session ? <>
           <Link to="/dashboard">Dashboard</Link>

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { supabase } from '../services/supabase'
+import { remember, supabase } from '../services/supabase'
 
 type Row = Record<string, any>
 const values = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget) as any) as Record<string, any> }
@@ -8,6 +8,12 @@ export default function Admin() {
   const [state, setState] = useState<'loading' | 'login' | 'password' | 'ready'>('loading')
   const [tab, setTab] = useState('Overview')
   const [msg, setMsg] = useState('')
+  const [restaurant, setRestaurant] = useState('DineFlow')
+  useEffect(() => {
+    supabase.from('restaurant_settings').select('restaurant_name').limit(1).maybeSingle()
+      .then(({ data }) => data && setRestaurant(data.restaurant_name))
+  }, [])
+  const [show, setShow] = useState(false)
   async function check() {
     const { data } = await supabase.auth.getUser()
     if (!data.user) return setState('login')
@@ -19,7 +25,9 @@ export default function Admin() {
   const logout = async () => { await supabase.auth.signOut(); setMsg(''); setState('login') }
   async function login(e: FormEvent<HTMLFormElement>) {
     const v = values(e)
-    const { error } = await supabase.auth.signInWithPassword({ email: `${v.username.trim().toLowerCase()}@dineflow.local`, password: v.password })
+    const name = v.username.trim().toLowerCase()
+    remember(v.keep === 'on')
+    const { error } = await supabase.auth.signInWithPassword({ email: name.includes('@') ? name : `${name}@dineflow.local`, password: v.password })
     if (error) setMsg(error.message); else { setMsg(''); check() }
   }
   async function change(e: FormEvent<HTMLFormElement>) {
@@ -30,18 +38,49 @@ export default function Admin() {
     else { setMsg(''); check() }
   }
   if (state === 'loading') return <p>Loading…</p>
+  if (state === 'login') return (
+    <div className="flex min-h-screen items-center justify-center bg-stone-950 bg-cover bg-center p-4" style={{ backgroundImage: "linear-gradient(#0c0a0999,#0c0a09cc), url('/admin-bg.jpg')" }}>
+      <form onSubmit={login} className="w-full max-w-md space-y-4 rounded-3xl border border-white/20 bg-stone-900/70 p-8 backdrop-blur">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 text-3xl">🍴</div>
+        <div className="text-center">
+          <h1>{restaurant}</h1>
+          <p className="tracking-[0.3em] text-stone-300">ADMIN PORTAL</p>
+        </div>
+        <label className="block text-sm font-bold">USERNAME
+          <input name="username" className="field mt-1 !rounded-xl !p-3" placeholder="✉️ Enter your username" autoComplete="username" required />
+        </label>
+        <label className="block text-sm font-bold">PASSWORD
+          <span className="relative mt-1 block">
+            <input name="password" type={show ? 'text' : 'password'} className="field !rounded-xl !p-3 !pr-16" placeholder="🔒 Enter your password" autoComplete="current-password" required />
+            <button type="button" className="absolute right-3 top-3 font-normal" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button>
+          </span>
+        </label>
+        <label className="block"><input type="checkbox" name="keep" defaultChecked /> Remember me</label>
+        <p role="alert" className="text-orange-300">{msg}</p>
+        <button className="btn w-full !rounded-xl !bg-gradient-to-r from-amber-500 to-orange-600 !py-3">Sign in to Dashboard →</button>
+        {msg.includes('not an administrator') && <button type="button" className="underline" onClick={logout}>Log out</button>}
+      </form>
+    </div>
+  )
   if (state !== 'ready') return (
-    <form onSubmit={state === 'login' ? login : change} className="mx-auto mt-10 max-w-sm space-y-3">
-      <h1>{state === 'login' ? 'Admin login' : 'Change your password'}</h1>
-      {state === 'login' && <input name="username" className="field" placeholder="Username" required />}
-      <input name="password" type="password" className="field" placeholder={state === 'login' ? 'Password' : 'New password'} required />
+    <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-fixed bg-center p-4 lg:-mx-8 lg:px-8" style={{ backgroundImage: "linear-gradient(#0c0a0999,#0c0a09cc), url('/admin-bg.jpg')" }}>
+    <form onSubmit={(state as string) === 'login' ? login : change} className="mx-auto mt-24 max-w-sm space-y-3 rounded-2xl bg-stone-900/90 p-6">
+      <h1>{(state as string) === 'login' ? 'Admin login' : 'Change your password'}</h1>
+      {(state as string) === 'login' && <input name="username" className="field" placeholder="Username" required />}
+      <input name="password" type="password" className="field" placeholder={(state as string) === 'login' ? 'Password' : 'New password'} required />
       {state === 'password' && <input name="confirm" type="password" className="field" placeholder="Confirm password" required />}
       <p role="alert">{msg}</p>
-      <button className="btn">{state === 'login' ? 'Login' : 'Save'}</button>
+      <button className="btn">{(state as string) === 'login' ? 'Login' : 'Save'}</button>
       <button type="button" className="ml-4 underline" onClick={logout}>Log out</button>
     </form>
+    </div>
   )
   return (
+    <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-fixed bg-center p-4 lg:-mx-8 lg:px-8" style={{ backgroundImage: "linear-gradient(#0c0a0999,#0c0a09cc), url('/admin-bg.jpg')" }}>
+      <header className="mb-6 text-center">
+        <p className="font-serif text-3xl font-bold">Welcome Admin</p>
+        <p className="text-xl text-orange-400">{restaurant}</p>
+      </header>
     <div className="flex flex-col gap-4 md:flex-row">
       <aside className="flex flex-wrap gap-2 md:w-40 md:flex-col">
         {['Overview', 'Payments', 'Orders', 'Food', 'Tables', 'Bookings', 'Customers'].map(t => <button key={t} onClick={() => setTab(t)} className={tab === t ? 'btn' : 'card'}>{t}</button>)}
@@ -51,6 +90,7 @@ export default function Admin() {
         <h1 className="mb-4">{tab}</h1>
         {tab === 'Overview' ? <Overview /> : tab === 'Payments' ? <Payments /> : tab === 'Orders' ? <Orders /> : tab === 'Food' ? <Food /> : tab === 'Tables' ? <Tables /> : tab === 'Bookings' ? <Bookings /> : <Customers />}
       </section>
+    </div>
     </div>
   )
 }
