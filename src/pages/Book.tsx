@@ -136,11 +136,24 @@ export function Bookings() {
     return () => { supabase.removeChannel(ch) }
   }, [])
   return (
-    <div className="mx-auto max-w-3xl space-y-3">
+  <div
+    className="-m-4 min-h-screen bg-stone-950 bg-cover bg-center bg-fixed p-4 lg:-mx-8"
+    style={{ backgroundImage: "url('/bookings-bg.jpg')" }}
+  >
+    <div className="mx-auto max-w-3xl space-y-3 rounded-2xl bg-stone-900/90 p-4 backdrop-blur">
       <h1>My bookings</h1>
       <p role="status">{msg}</p>
       {!rows ? <p>Loading…</p> : !rows.length && <p>No bookings yet. <Link className="underline" to="/book">Book a table</Link></p>}
-      {rows?.map(b => <div key={b.id} className="card"><b>{b.booking_reference}</b><p>{b.booking_date}, {time(b.start_time)}, Table {b.restaurant_tables.table_number}, {b.guest_count} guests</p><p>{b.booking_status === 'pending' ? 'waiting for payment check' : b.booking_status}, paid ₹{b.amount_paid}</p>{[b.refunds].flat().filter(Boolean).map((r: any) => <p key="r">Refund ₹{r.refund_amount}: {r.refund_status}</p>)}{b.booking_status === 'confirmed' && <button className="underline" onClick={() => cancel(b.id)}>Cancel booking</button>}</div>)}
+      {rows?.map(b => (
+        <div key={b.id} className="card">
+          <b>{b.booking_reference}</b>
+          <p>{b.booking_date}, {time(b.start_time)}, Table {b.restaurant_tables.table_number}, {b.guest_count} guests</p>
+          <p>{b.booking_status === 'pending' ? 'waiting for payment check' : b.booking_status}, paid ₹{b.amount_paid}</p>
+          {[b.refunds].flat().filter(Boolean).map((r: any, i: number) => <p key={i}>Refund ₹{r.refund_amount}: {r.refund_status}</p>)}
+          {b.booking_status === 'confirmed' && <button className="underline" onClick={() => cancel(b.id)}>Cancel booking</button>}
+        </div>
+      ))}
     </div>
-  )
+  </div>
+)
 }
