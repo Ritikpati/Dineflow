@@ -46,7 +46,7 @@ export default function Menu() {
   const subtotal = inCart.reduce((s, i) => s + i.price * cart[i.id], 0)
   const tax = subtotal * 0.05
   return (
-    <>
+    <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-fixed bg-center p-4 lg:-mx-8 lg:px-8" style={{ backgroundImage: "linear-gradient(#0c0a09b3,#0c0a09d9), url('/menu-bg.jpg')" }}>
       <h1>Menu</h1>
       <div className="my-4 grid gap-2 sm:grid-cols-3">
         <input className="field" placeholder="Search dishes" value={search} onChange={e => setSearch(e.target.value)} />
@@ -62,7 +62,7 @@ export default function Menu() {
       <div className="grid gap-3 sm:grid-cols-3">
         {shown.map(i => (
           <div key={i.id} className="card">
-            {i.image_url && <img src={i.image_url} alt={i.name} className="mb-2 h-32 w-full rounded object-cover" />}
+            <img src={i.image_url || `/dishes/${i.name.toLowerCase().replace(/ /g, '-')}.jpg`} alt={i.name} className="mb-2 h-44 w-full rounded object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
             <b>{i.name}</b>
             <p className="text-sm text-stone-400">{i.food_categories.category_name}</p>
             <details><summary>Details</summary>{i.description}</details>
@@ -86,6 +86,6 @@ export default function Menu() {
         <button className="btn mt-2" disabled={busy} onClick={pay}>Pay and place order</button>
       </div>}
       <p role="status" className="my-3 text-orange-300">{status}</p>
-    </>
+    </div>
   )
 }
