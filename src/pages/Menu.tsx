@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { call, loadRazorpay } from './Book'
 import { supabase } from '../services/supabase'
 
 type Food = { id: string; name: string; description: string | null; price: number; image_url: string | null; food_categories: { category_name: string } }
@@ -20,6 +21,25 @@ export default function Menu() {
     if (next[id] <= 0) delete next[id]
     return next
   })
+  const [status, setStatus] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function pay() {
+    setBusy(true)
+    setStatus('')
+    try {
+      await loadRazorpay()
+      const order = await call('create-food-order', { items: cart })
+      new (window as any).Razorpay({
+        key: order.key, order_id: order.order_id, amount: order.amount, currency: 'INR', name: 'DineFlow', description: 'Food order',
+        handler: async (response: object) => {
+          try { setStatus(`Order ${(await call('verify-payment', response)).reference} placed. See My Orders.`); setCart({}) }
+          catch (e) { setStatus((e as Error).message) }
+          setBusy(false)
+        },
+        modal: { ondismiss: () => { setBusy(false); setStatus('Payment not completed.') } },
+      }).open()
+    } catch (e) { setStatus((e as Error).message); setBusy(false) }
+  }
   const shown = items.filter(i => i.name.toLowerCase().includes(search.toLowerCase()) && (!category || i.food_categories.category_name === category))
   if (sort) shown.sort((a, b) => (sort === 'low' ? a.price - b.price : b.price - a.price))
   const inCart = items.filter(i => cart[i.id])
@@ -63,8 +83,9 @@ export default function Menu() {
         ))}
         <p>Subtotal ₹{subtotal.toFixed(2)}, estimated tax (5%) ₹{tax.toFixed(2)}</p>
         <p className="font-bold">Total ₹{(subtotal + tax).toFixed(2)}</p>
-        <p className="text-sm text-stone-400">Online ordering and payment are coming soon.</p>
+        <button className="btn mt-2" disabled={busy} onClick={pay}>Pay and place order</button>
       </div>}
+      <p role="status" className="my-3 text-orange-300">{status}</p>
     </>
   )
 }

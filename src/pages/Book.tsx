@@ -6,13 +6,13 @@ const slots = { Lunch: ['12:30', '13:00', '13:30', '14:00', '14:30', '15:00'], D
 const time = (t: string) => new Date(`2000-01-01T${t}`).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 type Table = { id: string; table_number: number; seating_capacity: number; table_type: string }
 
-async function call(name: string, body: object) {
+export async function call(name: string, body: object) {
   const { data, error } = await supabase.functions.invoke(name, { body })
   if (!error) return data
   const info = await (error as any).context?.json?.().catch(() => null)
   throw new Error(info?.error ?? error.message)
 }
-const loadRazorpay = () => new Promise<void>((ok, fail) => {
+export const loadRazorpay = () => new Promise<void>((ok, fail) => {
   if ((window as any).Razorpay) return ok()
   const s = document.createElement('script')
   s.src = 'https://checkout.razorpay.com/v1/checkout.js'
@@ -84,7 +84,7 @@ export default function Book() {
       </>}
       {table && <div className="card mt-4">
         <p>{date}, {time(start)}, Table {table.table_number}, {guests} guests</p>
-        <p className="my-2 text-sm">Advance ₹200. Refund if cancelled 2 hours or more before: ₹200. Later: ₹100. To cancel for now, contact the restaurant.</p>
+        <p className="my-2 text-sm">Advance ₹200. Refund if cancelled 2 hours or more before: ₹200. Later: ₹100. Cancel from My Bookings.</p>
         <button className="btn" disabled={busy} onClick={pay}>Pay ₹200 and book</button>
       </div>}
       <p role="status" className="my-3 text-orange-300">{msg}</p>
@@ -95,17 +95,26 @@ export default function Book() {
 
 export function Bookings() {
   const [rows, setRows] = useState<any[]>()
+  const [msg, setMsg] = useState('')
+  const [round, setRound] = useState(0)
+  async function cancel(id: string) {
+    if (!confirm('Cancel this booking? Refund: ₹200 if 2 hours or more before, otherwise ₹100.')) return
+    setMsg('Cancelling…')
+    try { setMsg((await call('cancel-booking', { booking_id: id })).message) } catch (e) { setMsg((e as Error).message) }
+    setRound(r => r + 1)
+  }
   useEffect(() => {
     supabase.auth.getUser().then(async ({ data }) => {
-      const res = await supabase.from('table_bookings').select('*, restaurant_tables(table_number)').eq('customer_id', data.user!.id).eq('payment_status', 'paid').order('booking_date', { ascending: false })
+      const res = await supabase.from('table_bookings').select('*, restaurant_tables(table_number), refunds(refund_amount,refund_status)').eq('customer_id', data.user!.id).neq('payment_status', 'pending').order('booking_date', { ascending: false })
       setRows(res.data ?? [])
     })
-  }, [])
+  }, [round])
   return (
     <div className="mx-auto max-w-3xl space-y-3">
       <h1>My bookings</h1>
+      <p role="status">{msg}</p>
       {!rows ? <p>Loading…</p> : !rows.length && <p>No bookings yet. <Link className="underline" to="/book">Book a table</Link></p>}
-      {rows?.map(b => <div key={b.id} className="card"><b>{b.booking_reference}</b><p>{b.booking_date}, {time(b.start_time)}, Table {b.restaurant_tables.table_number}, {b.guest_count} guests</p><p>{b.booking_status}, paid ₹{b.amount_paid}</p></div>)}
+      {rows?.map(b => <div key={b.id} className="card"><b>{b.booking_reference}</b><p>{b.booking_date}, {time(b.start_time)}, Table {b.restaurant_tables.table_number}, {b.guest_count} guests</p><p>{b.booking_status}, paid ₹{b.amount_paid}</p>{[b.refunds].flat().filter(Boolean).map((r: any) => <p key="r">Refund ₹{r.refund_amount}: {r.refund_status}</p>)}{b.booking_status === 'confirmed' && <button className="underline" onClick={() => cancel(b.id)}>Cancel booking</button>}</div>)}
     </div>
   )
 }
