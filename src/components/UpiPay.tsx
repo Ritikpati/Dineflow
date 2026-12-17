@@ -3,7 +3,7 @@ import { useState } from 'react'
 export default function UpiPay({ amount, busy, onSubmit }: { amount: number; busy: boolean; onSubmit: (utr: string) => void }) {
   const [utr, setUtr] = useState('')
   const [missing, setMissing] = useState(false)
-  if (missing) return <p className="text-orange-300">The payment QR is not available. Please contact the restaurant.</p>
+  if (missing) return <p className="text-orange-300">9348520919@axl</p>
   return (
     <div className="my-3 space-y-2 text-center">
       <p>Scan and pay <b>₹{amount.toFixed(2)}</b></p>
