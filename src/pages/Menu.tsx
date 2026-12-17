@@ -23,6 +23,16 @@ export default function Menu() {
   })
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
+  const [method, setMethod] = useState<'' | 'upi' | 'cod'>('')
+  const [address, setAddress] = useState('')
+  async function cash() {
+    setBusy(true)
+    const { data, error } = await supabase.rpc('place_cod_order', { p_items: cart, p_address: address })
+    setBusy(false)
+    if (error) return setStatus(error.message)
+    setStatus(`Order ${data} placed. Pay cash when it arrives.`)
+    setCart({})
+  }
   async function send(utr: string) {
     setBusy(true)
     const { data, error } = await supabase.rpc('place_upi_order', { p_items: cart, p_utr: utr })
@@ -74,7 +84,15 @@ export default function Menu() {
         ))}
         <p>Subtotal ₹{subtotal.toFixed(2)}, estimated tax (5%) ₹{tax.toFixed(2)}</p>
         <p className="font-bold">Total ₹{(subtotal + tax).toFixed(2)}</p>
-        <UpiPay amount={subtotal + tax} busy={busy} onSubmit={send} />
+        <div className="my-3 grid max-w-md grid-cols-2 gap-2">
+          <button className={method === 'upi' ? 'btn' : 'card'} onClick={() => setMethod('upi')}>Pay now (QR)</button>
+          <button className={method === 'cod' ? 'btn' : 'card'} onClick={() => setMethod('cod')}>Cash on delivery</button>
+        </div>
+        {method === 'upi' && <UpiPay amount={subtotal + tax} busy={busy} onSubmit={send} />}
+        {method === 'cod' && <div className="max-w-md space-y-2">
+          <textarea className="field" rows={3} placeholder="Full delivery address" aria-label="Delivery address" value={address} onChange={e => setAddress(e.target.value)} />
+          <button className="btn" disabled={busy || address.trim().length < 10} onClick={cash}>Place order, pay ₹{(subtotal + tax).toFixed(2)} in cash</button>
+        </div>}
       </div>}
       <p role="status" className="my-3 text-orange-300">{status}</p>
     </div>
