@@ -41,7 +41,8 @@ export default function Admin() {
   if (state === 'login') return (
     <div className="flex min-h-screen items-center justify-center bg-stone-950 bg-cover bg-center p-4" style={{ backgroundImage: "linear-gradient(#0c0a0999,#0c0a09cc), url('/admin-bg.jpg')" }}>
       <form onSubmit={login} className="w-full max-w-md space-y-4 rounded-3xl border border-white/20 bg-stone-900/70 p-8 backdrop-blur">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 text-3xl">🍴</div>
+        {/* <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 text-3xl">🍴</div> */}
+        <img src="/logo.png" alt={`${restaurant} logo`} className="mx-auto h-16 w-16 rounded-2xl object-contain" />
         <div className="text-center">
           <h1>{restaurant}</h1>
           <p className="tracking-[0.3em] text-stone-300">ADMIN PORTAL</p>
