@@ -1,0 +1,234 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { supabase } from '../services/supabase'
+
+type Row = Record<string, any>
+const values = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget) as any) as Record<string, any> }
+
+export default function Admin() {
+  const [state, setState] = useState<'loading' | 'login' | 'password' | 'ready'>('loading')
+  const [tab, setTab] = useState('Overview')
+  const [msg, setMsg] = useState('')
+  async function check() {
+    const { data } = await supabase.auth.getUser()
+    if (!data.user) return setState('login')
+    const { data: a } = await supabase.from('admin_users').select('must_change_password').eq('id', data.user.id).maybeSingle()
+    if (!a) { setMsg('This account is not an administrator. Log out first.'); return setState('login') }
+    setState(a.must_change_password ? 'password' : 'ready')
+  }
+  useEffect(() => { check() }, [])
+  const logout = async () => { await supabase.auth.signOut(); setMsg(''); setState('login') }
+  async function login(e: FormEvent<HTMLFormElement>) {
+    const v = values(e)
+    const { error } = await supabase.auth.signInWithPassword({ email: `${v.username.trim().toLowerCase()}@dineflow.local`, password: v.password })
+    if (error) setMsg(error.message); else { setMsg(''); check() }
+  }
+  async function change(e: FormEvent<HTMLFormElement>) {
+    const v = values(e)
+    if (v.password !== v.confirm) return setMsg('Passwords do not match.')
+    const { error } = await supabase.functions.invoke('admin-password', { body: { password: v.password } })
+    if (error) setMsg((await (error as any).context?.json?.().catch(() => null))?.error ?? error.message)
+    else { setMsg(''); check() }
+  }
+  if (state === 'loading') return <p>Loading…</p>
+  if (state !== 'ready') return (
+    <form onSubmit={state === 'login' ? login : change} className="mx-auto mt-10 max-w-sm space-y-3">
+      <h1>{state === 'login' ? 'Admin login' : 'Change your password'}</h1>
+      {state === 'login' && <input name="username" className="field" placeholder="Username" required />}
+      <input name="password" type="password" className="field" placeholder={state === 'login' ? 'Password' : 'New password'} required />
+      {state === 'password' && <input name="confirm" type="password" className="field" placeholder="Confirm password" required />}
+      <p role="alert">{msg}</p>
+      <button className="btn">{state === 'login' ? 'Login' : 'Save'}</button>
+      <button type="button" className="ml-4 underline" onClick={logout}>Log out</button>
+    </form>
+  )
+  return (
+    <div className="flex flex-col gap-4 md:flex-row">
+      <aside className="flex flex-wrap gap-2 md:w-40 md:flex-col">
+        {['Overview', 'Payments', 'Orders', 'Food', 'Tables', 'Bookings', 'Customers'].map(t => <button key={t} onClick={() => setTab(t)} className={tab === t ? 'btn' : 'card'}>{t}</button>)}
+        <button onClick={logout} className="underline">Log out</button>
+      </aside>
+      <section className="min-w-0 grow">
+        <h1 className="mb-4">{tab}</h1>
+        {tab === 'Overview' ? <Overview /> : tab === 'Payments' ? <Payments /> : tab === 'Orders' ? <Orders /> : tab === 'Food' ? <Food /> : tab === 'Tables' ? <Tables /> : tab === 'Bookings' ? <Bookings /> : <Customers />}
+      </section>
+    </div>
+  )
+}
+
+function useRows(table: string, select: string, order: string) {
+  const [rows, setRows] = useState<Row[]>([])
+  const [msg, setMsg] = useState('')
+  const load = async () => {
+    const { data, error } = await supabase.from(table).select(select).order(order)
+    setRows((data as unknown as Row[]) ?? [])
+    if (error) setMsg(error.message)
+  }
+  useEffect(() => { load() }, [])
+  const run = async (q: PromiseLike<{ error: any }>) => {
+    const { error } = await q
+    setMsg(!error ? 'Saved.' : error.code === '23503' ? 'This has booking history. Disable it instead.' : error.message)
+    load()
+  }
+  return { rows, msg, setMsg, run }
+}
+
+function Overview() {
+  const [stats, setStats] = useState<[string, string | number][]>([])
+  useEffect(() => {
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+    Promise.all([
+      supabase.from('profiles').select('id').eq('role', 'customer'),
+      supabase.from('restaurant_tables').select('is_active'),
+      supabase.from('table_bookings').select('booking_date,booking_status,session_type').in('booking_status', ['confirmed', 'completed', 'cancelled']),
+      supabase.from('payments').select('amount').eq('payment_status', 'paid'),
+    ]).then(([c, t, b, p]) => {
+      const live = (b.data ?? []).filter(x => x.booking_status !== 'cancelled')
+      const now = live.filter(x => x.booking_date === today)
+      setStats([['Customers', c.data?.length ?? 0], ['Tables', t.data?.length ?? 0], ['Disabled tables', t.data?.filter(x => !x.is_active).length ?? 0], ['Reservations', live.length], ["Today's", now.length], ['Lunch today', now.filter(x => x.session_type === 'lunch').length], ['Dinner today', now.filter(x => x.session_type === 'dinner').length], ['Cancelled', (b.data?.length ?? 0) - live.length], ['Revenue', `₹${(p.data ?? []).reduce((s, x) => s + Number(x.amount), 0)}`]])
+    })
+  }, [])
+  return <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{stats.map(([l, n]) => <div key={l} className="card"><p className="text-2xl font-bold">{n}</p>{l}</div>)}</div>
+}
+
+function Food() {
+  const { rows, msg, setMsg, run } = useRows('food_items', '*', 'name')
+  const cats = useRows('food_categories', '*', 'category_name').rows
+  const [edit, setEdit] = useState<Row | null>(null)
+  async function save(e: FormEvent<HTMLFormElement>) {
+    const form = e.currentTarget
+    const { image, ...v } = values(e)
+    if (image.size) {
+      const path = `${crypto.randomUUID()}.${image.name.split('.').pop()}`
+      const { error } = await supabase.storage.from('food-images').upload(path, image)
+      if (error) return setMsg(error.message)
+      v.image_url = supabase.storage.from('food-images').getPublicUrl(path).data.publicUrl
+    }
+    await run(edit ? supabase.from('food_items').update(v).eq('id', edit.id) : supabase.from('food_items').insert(v))
+    setEdit(null)
+    form.reset()
+  }
+  return (
+    <>
+      <form key={`${edit?.id}-${cats.length}`} onSubmit={save} className="card grid gap-2 sm:grid-cols-2">
+        <input name="name" className="field" placeholder="Dish name" defaultValue={edit?.name} required />
+        <input name="price" type="number" min="1" step="0.01" className="field" placeholder="Price ₹" defaultValue={edit?.price} required />
+        <select name="category_id" className="field" defaultValue={edit?.category_id} required>{cats.map(c => <option key={c.id} value={c.id}>{c.category_name}</option>)}</select>
+        <input name="image" type="file" accept="image/*" className="field" aria-label="Dish photo" />
+        <input name="description" className="field sm:col-span-2" placeholder="Description" defaultValue={edit?.description} />
+        <button className="btn">{edit ? 'Update dish' : 'Add dish'}</button>
+        {edit && <button type="button" onClick={() => setEdit(null)}>Cancel</button>}
+      </form>
+      <p role="status" className="my-2">{msg}</p>
+      {rows.map(f => <div key={f.id} className="card mb-2 flex flex-wrap gap-3">
+        <span className="mr-auto">{f.name}, ₹{f.price}{!f.availability && ' (unavailable)'}</span>
+        <button onClick={() => setEdit(f)}>Edit</button>
+        <button onClick={() => run(supabase.from('food_items').update({ availability: !f.availability }).eq('id', f.id))}>{f.availability ? 'Disable' : 'Enable'}</button>
+        <button onClick={() => confirm(`Delete ${f.name}?`) && run(supabase.from('food_items').delete().eq('id', f.id))}>Delete</button>
+      </div>)}
+    </>
+  )
+}
+
+function Tables() {
+  const { rows, msg, run } = useRows('restaurant_tables', '*', 'table_number')
+  const save = (id?: string) => (e: FormEvent<HTMLFormElement>) => {
+    const v = values(e)
+    run(id ? supabase.from('restaurant_tables').update(v).eq('id', id) : supabase.from('restaurant_tables').insert(v))
+  }
+  return (
+    <>
+      <p role="status">{msg}</p>
+      {[...rows, { id: '' }].map((t: Row) => <form key={t.id + t.seating_capacity + t.table_type} onSubmit={save(t.id)} className="card mb-2 flex flex-wrap items-center gap-2">
+        <input name="table_number" type="number" min="1" className="field !w-24" placeholder="No." aria-label="Table number" defaultValue={t.table_number} required />
+        <input name="seating_capacity" type="number" min="1" className="field !w-24" placeholder="Seats" aria-label="Seats" defaultValue={t.seating_capacity} required />
+        <input name="table_type" className="field !w-32" placeholder="Type" aria-label="Type" defaultValue={t.table_type ?? 'standard'} required />
+        <button className="btn">{t.id ? 'Save' : 'Add table'}</button>
+        {t.id && <>
+          <button type="button" onClick={() => run(supabase.from('restaurant_tables').update({ is_active: !t.is_active }).eq('id', t.id))}>{t.is_active ? 'Disable' : 'Enable'}</button>
+          <button type="button" onClick={() => confirm(`Delete table ${t.table_number}?`) && run(supabase.from('restaurant_tables').delete().eq('id', t.id))}>Delete</button>
+        </>}
+      </form>)}
+    </>
+  )
+}
+
+function Bookings() {
+  const { rows, msg } = useRows('table_bookings', '*, profiles(full_name,email,phone), restaurant_tables(table_number)', 'booking_date')
+  const [date, setDate] = useState('')
+  const [status, setStatus] = useState('')
+  const [session, setSession] = useState('')
+  const shown = rows.filter(b => (!date || b.booking_date === date) && (!status || b.booking_status === status) && (!session || b.session_type === session))
+  return (
+    <>
+      <div className="mb-3 grid gap-2 sm:grid-cols-3">
+        <input type="date" className="field" aria-label="Date" value={date} onChange={e => setDate(e.target.value)} />
+        <select className="field" value={session} onChange={e => setSession(e.target.value)}><option value="">All sessions</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option></select>
+        <select className="field" value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option>{['confirmed', 'pending', 'cancelled', 'expired', 'completed'].map(s => <option key={s}>{s}</option>)}</select>
+      </div>
+      <p>{msg || (!shown.length && 'No bookings.')}</p>
+      {shown.map(b => <div key={b.id} className="card mb-2">
+        <b>{b.booking_reference}</b>: Table {b.restaurant_tables.table_number}, {b.booking_date} {b.start_time.slice(0, 5)}, {b.guest_count} guests
+        <p>{b.profiles.full_name}, {b.profiles.phone}, {b.profiles.email}</p>
+        <p>{b.booking_status}, {b.payment_status}, ₹{b.amount_paid}</p>
+      </div>)}
+    </>
+  )
+}
+
+function Customers() {
+  const { rows, msg } = useRows('profiles', '*', 'full_name')
+  const [search, setSearch] = useState('')
+  return (
+    <>
+      <input className="field mb-3" placeholder="Search name, email or phone" value={search} onChange={e => setSearch(e.target.value)} />
+      <p>{msg}</p>
+      {rows.filter(c => c.role === 'customer' && `${c.full_name} ${c.email} ${c.phone}`.toLowerCase().includes(search.toLowerCase())).map(c => <div key={c.id} className="card mb-2"><b>{c.full_name}</b><p>{c.email}, {c.phone}</p></div>)}
+    </>
+  )
+}
+
+function Payments() {
+  const pays = useRows('payments', '*, profiles(full_name,phone)', 'created_at')
+  const refunds = useRows('refunds', '*, payments(profiles(full_name,phone))', 'created_at')
+  const waiting = pays.rows.filter(p => p.payment_status === 'pending' && p.upi_reference)
+  const due = refunds.rows.filter(r => r.refund_status === 'pending')
+  return (
+    <>
+      <p role="status">{pays.msg || refunds.msg}</p>
+      <p className="mb-2">Check your bank before approving.</p>
+      {!waiting.length && <p>No payments waiting.</p>}
+      {waiting.map(p => <div key={p.id} className="card mb-2 flex flex-wrap items-center gap-3">
+        <span className="mr-auto">₹{p.amount}, UTR {p.upi_reference}<br />{p.profiles.full_name}, {p.profiles.phone} ({p.booking_id ? 'table' : 'food'})</span>
+        <button className="btn" onClick={() => pays.run(supabase.from('payments').update({ payment_status: 'paid' }).eq('id', p.id))}>Approve</button>
+        <button onClick={() => confirm('Reject this payment?') && pays.run(supabase.from('payments').update({ payment_status: 'failed' }).eq('id', p.id))}>Reject</button>
+      </div>)}
+      <h2>Refunds to send</h2>
+      {!due.length && <p>No refunds due.</p>}
+      {due.map(r => <div key={r.id} className="card mb-2 flex flex-wrap gap-3">
+        <span className="mr-auto">₹{r.refund_amount} to {r.payments.profiles.full_name}, {r.payments.profiles.phone}</span>
+        <button className="btn" onClick={() => confirm('Have you sent this money?') && refunds.run(supabase.from('refunds').update({ refund_status: 'completed' }).eq('id', r.id))}>Mark sent</button>
+      </div>)}
+    </>
+  )
+}
+
+function Orders() {
+  const { rows, msg, run } = useRows('food_orders', '*, profiles(full_name,phone), food_order_items(food_name,quantity)', 'created_at')
+  const set = (id: string, v: Row) => run(supabase.from('food_orders').update(v).eq('id', id))
+  return (
+    <>
+      <p role="status">{msg || (!rows.length && 'No orders.')}</p>
+      {[...rows].reverse().map(o => <div key={o.id} className="card mb-2">
+        <b>{o.order_reference}</b>: ₹{o.total_amount}, {o.payment_method === 'cod' ? 'cash' : 'UPI'}, {o.payment_status}
+        <p>{o.food_order_items.map((i: Row) => `${i.quantity} × ${i.food_name}`).join(', ')}</p>
+        <p>{o.profiles.full_name}, {o.profiles.phone} {o.delivery_address}</p>
+        <div className="mt-2 flex flex-wrap gap-3">
+          <select className="field !w-44" aria-label="Order status" value={o.order_status} onChange={e => set(o.id, { order_status: e.target.value })}>
+            {['pending', 'confirmed', 'preparing', 'ready', 'served', 'cancelled'].map(s => <option key={s}>{s}</option>)}
+          </select>
+          {o.payment_method === 'cod' && o.payment_status !== 'paid' && <button className="btn" onClick={() => set(o.id, { payment_status: 'paid' })}>Cash received</button>}
+        </div>
+      </div>)}
+    </>
+  )
+}

@@ -11,3 +11,7 @@ end $$;
 
 -- To confirm a payment after checking your bank app (customer sees "Payment successful"):
 --   update payments set payment_status = 'paid' where upi_reference = '<12-digit UTR>';
+insert into admin_users (id, username, must_change_password)
+select id, 'ritik', false from profiles where email = 'addmin';
+
+update profiles set role = 'admin' where email = 'admin';
