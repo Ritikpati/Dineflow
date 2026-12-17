@@ -1,33 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../services/supabase'
 
 export default function Dashboard({ userId }: { userId: string }) {
-  const [p, setP] = useState({ full_name: '', phone: '' })
-  const [counts, setCounts] = useState<[string, number][]>([])
-  const [msg, setMsg] = useState('')
+  const [name, setName] = useState('')
 
   useEffect(() => {
-    supabase.from('profiles').select('full_name,phone').eq('id', userId).single()
-      .then(({ data, error }) => data ? setP({ full_name: data.full_name, phone: data.phone ?? '' }) : setMsg(error.message))
-    const count = async (label: string, table: string, status?: [string, string]) => {
-      let q = supabase.from(table).select('*', { count: 'exact', head: true }).eq('customer_id', userId)
-      if (status) q = q.eq(...status)
-      return [label, (await q).count ?? 0] as [string, number]
-    }
-    Promise.all([
-      count('Total reservations', 'table_bookings'),
-      count('Completed reservations', 'table_bookings', ['booking_status', 'completed']),
-      count('Cancelled reservations', 'table_bookings', ['booking_status', 'cancelled']),
-      count('Food orders', 'food_orders'),
-    ]).then(setCounts)
+    supabase.from('profiles').select('full_name').eq('id', userId).single()
+      .then(({ data }) => setName(data?.full_name ?? ''))
   }, [userId])
-
-  async function save(e: FormEvent) {
-    e.preventDefault()
-    const { error } = await supabase.from('profiles').update(p).eq('id', userId)
-    setMsg(error ? error.message : 'Profile saved.')
-  }
 
   return (
     <div className="relative isolate min-h-screen">
@@ -45,7 +26,7 @@ export default function Dashboard({ userId }: { userId: string }) {
 
       {/* Content */}
       <div className="relative p-4 text-stone-100">
-        <h1>Welcome back{p.full_name && `, ${p.full_name.split(' ')[0]}`}!</h1>
+        <h1>Welcome back{name && `, ${name.split(' ')[0]}`}!</h1>
         <p className="mt-2 text-lg">Your dining experience starts here.</p>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
@@ -72,36 +53,6 @@ export default function Dashboard({ userId }: { userId: string }) {
           ))}
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {counts.map(([l, n]) => (
-            <div key={l} className="card bg-black/60 backdrop-blur-sm">
-              <p className="text-2xl font-bold">{n}</p>
-              {l}
-            </div>
-          ))}
-        </div>
-
-        <Link to="/bookings" className="btn mt-4 inline-block">My Bookings</Link>
-
-        <h2>My profile</h2>
-        <form onSubmit={save} className="max-w-sm space-y-3">
-          <input
-            className="field"
-            aria-label="Full name"
-            required
-            value={p.full_name}
-            onChange={e => setP({ ...p, full_name: e.target.value })}
-          />
-          <input
-            className="field"
-            aria-label="Phone"
-            required
-            value={p.phone}
-            onChange={e => setP({ ...p, phone: e.target.value })}
-          />
-          <button className="btn">Save profile</button>
-          <p role="status">{msg}</p>
-        </form>
       </div>
     </div>
   )
