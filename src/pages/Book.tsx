@@ -51,7 +51,7 @@ export default function Book() {
     setBusy(false)
     if (error) return setMsg(error.code === '23505' ? 'That reference number was already used.' : error.code === '23P01' ? 'That table was just taken.' : error.message)
     setMsg('')
-    setPlaced({ ref: data as string, paid: false })
+    setPlaced({ ref: data as string, paid: true })
     setStart('')
     setRound(r => r + 1)
   }
@@ -102,7 +102,7 @@ export default function Book() {
             <p className="my-2 text-sm">Advance ₹200. Refund: ₹200 if cancelled 2 hours or more before, otherwise ₹100.</p>
             {table ? <UpiPay key={table.id} amount={200} busy={busy} onSubmit={send} /> : <p className="card text-center">Select a time and table</p>}
             {placed && (placed.paid
-              ? <p role="status" className="my-2 text-green-400">✅ Payment successful. Booking {placed.ref} is confirmed.</p>
+              ? <p role="status" className="my-2 text-green-400">✅ Table booked! Booking {placed.ref} is confirmed.</p>
               : <p role="status" className="my-2 text-orange-300">⏳ Booking {placed.ref} received. Waiting for payment confirmation…</p>)}
             <p role="status" className="my-2 text-orange-300">{msg}</p>
             <Link className="underline" to="/bookings">My bookings</Link>

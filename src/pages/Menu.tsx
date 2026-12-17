@@ -53,7 +53,7 @@ export default function Menu() {
     setBusy(false)
     if (error) return setStatus(error.code === '23505' ? 'That reference number was already used.' : error.message)
     setStatus('')
-    setPlaced({ ref: data as string, paid: false })
+    setPlaced({ ref: data as string, paid: true })
     setCart({})
   }
   const shown = items.filter(i => i.name.toLowerCase().includes(search.toLowerCase()) && (!category || i.food_categories.category_name === category))
