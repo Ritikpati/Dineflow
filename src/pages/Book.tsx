@@ -4,7 +4,7 @@ import { supabase } from '../services/supabase'
 
 const slots = { Lunch: ['12:30', '13:00', '13:30', '14:00', '14:30', '15:00'], Dinner: ['19:30', '20:00', '20:30', '21:00', '21:30', '22:00'] }
 const time = (t: string) => new Date(`2000-01-01T${t}`).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
-type Table = { id: string; table_number: number; seating_capacity: number; table_type: string }
+type Table = { id: string; table_number: number; seating_capacity: number; table_type: string; area: string }
 
 export async function call(name: string, body: object) {
   const { data, error } = await supabase.functions.invoke(name, { body })
@@ -31,6 +31,11 @@ export default function Book() {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [round, setRound] = useState(0)
+  const [area, setArea] = useState('Main Hall')
+  const [all, setAll] = useState<Table[]>([])
+  useEffect(() => {
+    supabase.from('restaurant_tables').select('*').eq('is_active', true).order('table_number').then(({ data }) => setAll(data ?? []))
+  }, [])
   useEffect(() => {
     setTable(undefined)
     setTables([])
@@ -40,7 +45,6 @@ export default function Book() {
       if (error) setMsg(error.message)
     })
   }, [date, start, round])
-  const fits = tables.filter(t => t.seating_capacity >= guests)
 
   async function pay() {
     setBusy(true)
@@ -59,36 +63,57 @@ export default function Book() {
       }).open()
     } catch (e) { setMsg((e as Error).message); setBusy(false) }
   }
-  const pick = (on: boolean) => `cursor-pointer rounded-lg border p-2 ${on ? 'border-orange-500 bg-orange-500 text-stone-950' : 'border-stone-500'}`
+  const pick = (on: boolean) => `cursor-pointer rounded-lg border p-2 ${on ? 'border-orange-500 bg-orange-500 text-stone-950' : 'border-stone-600'}`
+  const look = (t: Table): [string, string] => {
+    if (!start) return ['Pick a time', 'border-stone-600 bg-stone-700/60']
+    if (!tables.some(x => x.id === t.id)) return ['Reserved', 'border-stone-600 bg-stone-700 text-stone-400']
+    if (t.seating_capacity < guests) return ['Too small', 'border-stone-600 bg-stone-700 text-stone-400']
+    if (table?.id === t.id) return ['Selected', 'border-orange-300 bg-orange-600']
+    return ['Available', 'border-green-500 bg-green-900/70 cursor-pointer']
+  }
   return (
-    <div className="mx-auto max-w-3xl">
-      <h1>Book a table</h1>
-      <div className="my-4 grid grid-cols-2 gap-3">
-        <label>Date<input type="date" className="field" min={today} value={date} onChange={e => setDate(e.target.value)} /></label>
-        <label>Guests<input type="number" className="field" min={1} value={guests} onChange={e => { setGuests(Math.max(1, Math.floor(+e.target.value))); setTable(undefined) }} /></label>
-      </div>
-      {Object.entries(slots).map(([name, list]) => (
-        <div key={name} className="mb-3">
-          <p>{name}</p>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-            {list.map(t => <button key={t} className={pick(start === t)} onClick={() => { setStart(t); setMsg('') }}>{time(t)}</button>)}
+    <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-center p-4 lg:-mx-8" style={{ backgroundImage: "url('/book-bg.jpg')" }}>
+      <div className="mx-auto max-w-4xl rounded-2xl bg-stone-900/90 p-4 backdrop-blur">
+        <p className="text-stone-400">Customer Dashboard</p>
+        <h1>Book a table</h1>
+        <p className="mb-4 text-stone-400">Choose your preferred date, guests and table below</p>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            <div className="grid grid-cols-2 gap-3">
+              <label>Date<input type="date" className="field" min={today} value={date} onChange={e => setDate(e.target.value)} /></label>
+              <label>Guests<input type="number" className="field" min={1} value={guests} onChange={e => { setGuests(Math.max(1, Math.floor(+e.target.value))); setTable(undefined) }} /></label>
+            </div>
+            <div className="mt-4 rounded-xl border border-stone-700 p-3">
+              <p className="mb-2 font-semibold">Select your table</p>
+              <div className="grid grid-cols-3 gap-4 rounded border-4 border-stone-600 p-3">
+                {all.filter(t => t.area === area).map(t => {
+                  const [state, style] = look(t)
+                  return <button key={t.id} disabled={state !== 'Available' && state !== 'Selected'} onClick={() => setTable(t)} className={`rounded-lg border-y-8 border-x-2 p-1 text-xs ${style}`}><b className="block text-sm">Table {t.table_number}</b>({t.seating_capacity}-seater)<br />{state}</button>
+                })}
+              </div>
+              <p className="mt-2 text-center text-sm">🟩 Available 🟧 Selected ⬜ Reserved</p>
+            </div>
+          </div>
+          <div>
+            <p>Area / Dining room</p>
+            <div className="mb-3 flex flex-wrap gap-1">
+              {['Main Hall', 'Terrace', 'Bar Lounge'].map(a => <button key={a} className={pick(area === a)} onClick={() => { setArea(a); setTable(undefined) }}>{a}</button>)}
+            </div>
+            {Object.entries(slots).map(([name, list]) => (
+              <div key={name} className="mb-3">
+                <p>{name}</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {list.map(t => <button key={t} className={pick(start === t)} onClick={() => { setStart(t); setMsg('') }}>{time(t)}</button>)}
+                </div>
+              </div>
+            ))}
+            <p className="my-2 text-sm">Advance ₹200. Refund: ₹200 if cancelled 2 hours or more before, otherwise ₹100.</p>
+            <button className="btn w-full" disabled={busy || !table} onClick={pay}>{table ? `Confirm booking for Table ${table.table_number}` : 'Select a time and table'}</button>
+            <p role="status" className="my-2 text-orange-300">{msg}</p>
+            <Link className="underline" to="/bookings">My bookings</Link>
           </div>
         </div>
-      ))}
-      {start && <>
-        <h2>Choose a table</h2>
-        {!fits.length && <p>No free table for this time and group size.</p>}
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-          {fits.map(t => <button key={t.id} className={pick(table?.id === t.id)} onClick={() => setTable(t)}>Table {t.table_number}<br />{t.seating_capacity} seats</button>)}
-        </div>
-      </>}
-      {table && <div className="card mt-4">
-        <p>{date}, {time(start)}, Table {table.table_number}, {guests} guests</p>
-        <p className="my-2 text-sm">Advance ₹200. Refund if cancelled 2 hours or more before: ₹200. Later: ₹100. Cancel from My Bookings.</p>
-        <button className="btn" disabled={busy} onClick={pay}>Pay ₹200 and book</button>
-      </div>}
-      <p role="status" className="my-3 text-orange-300">{msg}</p>
-      <Link className="underline" to="/bookings">My bookings</Link>
+      </div>
     </div>
   )
 }
