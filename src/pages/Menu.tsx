@@ -59,15 +59,15 @@ export default function Menu() {
         </select>
       </div>
       <p>{note || (!shown.length && 'No dishes match.')}</p>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
         {shown.map(i => (
-          <div key={i.id} className="card">
-            <img src={i.image_url || `/dishes/${i.name.toLowerCase().replace(/ /g, '-')}.jpg`} alt={i.name} className="mb-2 h-44 w-full rounded object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
+          <div key={i.id} className="card !p-2 text-sm">
+            <img src={i.image_url || `/dishes/${i.name.toLowerCase().replace(/ /g, '-')}.jpg`} alt={i.name} className="mb-2 h-24 w-full rounded object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
             <b>{i.name}</b>
             <p className="text-sm text-stone-400">{i.food_categories.category_name}</p>
             <details><summary>Details</summary>{i.description}</details>
-            <p className="my-2">₹{i.price}</p>
-            <button className="btn" onClick={() => change(i.id, 1)}>Add to cart</button>
+            <p className="my-1">₹{i.price}</p>
+            <button className="btn w-full !px-2 !py-1" onClick={() => change(i.id, 1)}>Add to cart</button>
           </div>
         ))}
       </div>
