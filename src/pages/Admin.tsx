@@ -77,7 +77,12 @@ export default function Admin() {
     </div>
   )
   return (
-    <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-fixed bg-center p-4 lg:-mx-8 lg:px-8" style={{ backgroundImage: "linear-gradient(#0c0a0999,#0c0a09cc), url('/admin-bg.jpg')" }}>
+    <div className="min-h-screen">
+  <div
+    aria-hidden="true"
+    className="fixed inset-0 -z-10 bg-stone-950 bg-cover bg-center"
+    style={{ backgroundImage: "linear-gradient(#0c0a0999,#0c0a09cc), url('/admin-bg.jpg')" }}
+  />
       <header className="mb-6 text-center">
         <p className="font-serif text-3xl font-bold">Welcome Admin</p>
         <p className="text-xl text-orange-400">{restaurant}</p>
