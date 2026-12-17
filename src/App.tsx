@@ -1,3 +1,4 @@
+import Admin from './pages/Admin'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="/book" element={session ? <Book /> : <Navigate to="/login" />} />
           <Route path="/bookings" element={session ? <Bookings /> : <Navigate to="/login" />} />
           <Route path="/orders" element={session ? <Orders userId={session.user.id} /> : <Navigate to="/login" />} />
+          <Route path="/admin" element={<Admin />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>

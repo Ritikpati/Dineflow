@@ -1,24 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import Admin from './Admin'
 import { supabase } from '../services/supabase'
 
 export default function Dashboard({ userId }: { userId: string }) {
   const [name, setName] = useState('')
-  const [admin, setAdmin] = useState<boolean>()
-
-  useEffect(() => {
-    supabase.from('admin_users').select('id').eq('id', userId).maybeSingle()
-      .then(({ data }) => setAdmin(!!data))
-  }, [userId])
 
   useEffect(() => {
     supabase.from('profiles').select('full_name').eq('id', userId).single()
       .then(({ data }) => setName(data?.full_name ?? ''))
   }, [userId])
 
-  if (admin === undefined) return <p>Loading…</p>
-  if (admin) return <Admin />
 
   return (
     <div className="relative isolate min-h-screen">
