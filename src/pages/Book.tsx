@@ -19,6 +19,19 @@ export default function Book() {
   const [round, setRound] = useState(0)
   const [area, setArea] = useState('Main Hall')
   const [all, setAll] = useState<Table[]>([])
+  const [placed, setPlaced] = useState<{ ref: string; paid: boolean } | null>(null)
+  useEffect(() => {
+    if (!placed || placed.paid) return
+    const ref = placed.ref
+    const check = () => supabase.from('table_bookings').select('payment_status').eq('booking_reference', ref).maybeSingle()
+      .then(({ data }) => { if (data?.payment_status === 'paid') setPlaced({ ref, paid: true }) })
+    const ch = supabase.channel(`booking-${ref}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'table_bookings', filter: `booking_reference=eq.${ref}` },
+        p => { if (p.new.payment_status === 'paid') setPlaced({ ref, paid: true }) })
+      .subscribe()
+    const timer = setInterval(check, 10000)
+    return () => { clearInterval(timer); supabase.removeChannel(ch) }
+  }, [placed])
   useEffect(() => {
     supabase.from('restaurant_tables').select('*').eq('is_active', true).order('table_number').then(({ data }) => setAll(data ?? []))
   }, [])
@@ -37,7 +50,8 @@ export default function Book() {
     const { data, error } = await supabase.rpc('place_upi_booking', { p_table: table!.id, p_date: date, p_start: start, p_guests: guests, p_utr: utr })
     setBusy(false)
     if (error) return setMsg(error.code === '23505' ? 'That reference number was already used.' : error.code === '23P01' ? 'That table was just taken.' : error.message)
-    setMsg(`Booking ${data} received. It is confirmed after we check your payment.`)
+    setMsg('')
+    setPlaced({ ref: data as string, paid: false })
     setStart('')
     setRound(r => r + 1)
   }
@@ -87,6 +101,9 @@ export default function Book() {
             ))}
             <p className="my-2 text-sm">Advance ₹200. Refund: ₹200 if cancelled 2 hours or more before, otherwise ₹100.</p>
             {table ? <UpiPay key={table.id} amount={200} busy={busy} onSubmit={send} /> : <p className="card text-center">Select a time and table</p>}
+            {placed && (placed.paid
+              ? <p role="status" className="my-2 text-green-400">✅ Payment successful. Booking {placed.ref} is confirmed.</p>
+              : <p role="status" className="my-2 text-orange-300">⏳ Booking {placed.ref} received. Waiting for payment confirmation…</p>)}
             <p role="status" className="my-2 text-orange-300">{msg}</p>
             <Link className="underline" to="/bookings">My bookings</Link>
           </div>
@@ -112,6 +129,12 @@ export function Bookings() {
       setRows(res.data ?? [])
     })
   }, [round])
+  useEffect(() => {
+    const ch = supabase.channel('my-bookings')
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'table_bookings' }, () => setRound(r => r + 1))
+      .subscribe()
+    return () => { supabase.removeChannel(ch) }
+  }, [])
   return (
     <div className="mx-auto max-w-3xl space-y-3">
       <h1>My bookings</h1>

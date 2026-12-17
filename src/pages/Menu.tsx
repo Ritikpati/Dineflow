@@ -22,6 +22,19 @@ export default function Menu() {
     return next
   })
   const [status, setStatus] = useState('')
+  const [placed, setPlaced] = useState<{ ref: string; paid: boolean } | null>(null)
+  useEffect(() => {
+    if (!placed || placed.paid) return
+    const ref = placed.ref
+    const check = () => supabase.from('food_orders').select('payment_status').eq('order_reference', ref).maybeSingle()
+      .then(({ data }) => { if (data?.payment_status === 'paid') setPlaced({ ref, paid: true }) })
+    const ch = supabase.channel(`order-${ref}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'food_orders', filter: `order_reference=eq.${ref}` },
+        p => { if (p.new.payment_status === 'paid') setPlaced({ ref, paid: true }) })
+      .subscribe()
+    const timer = setInterval(check, 10000) // fallback if realtime is not enabled
+    return () => { clearInterval(timer); supabase.removeChannel(ch) }
+  }, [placed])
   const [busy, setBusy] = useState(false)
   const [method, setMethod] = useState<'' | 'upi' | 'cod'>('')
   const [address, setAddress] = useState('')
@@ -30,6 +43,7 @@ export default function Menu() {
     const { data, error } = await supabase.rpc('place_cod_order', { p_items: cart, p_address: address })
     setBusy(false)
     if (error) return setStatus(error.message)
+    setPlaced(null)
     setStatus(`Order ${data} placed. Pay cash when it arrives.`)
     setCart({})
   }
@@ -38,7 +52,8 @@ export default function Menu() {
     const { data, error } = await supabase.rpc('place_upi_order', { p_items: cart, p_utr: utr })
     setBusy(false)
     if (error) return setStatus(error.code === '23505' ? 'That reference number was already used.' : error.message)
-    setStatus(`Order ${data} received. It is confirmed after we check your payment.`)
+    setStatus('')
+    setPlaced({ ref: data as string, paid: false })
     setCart({})
   }
   const shown = items.filter(i => i.name.toLowerCase().includes(search.toLowerCase()) && (!category || i.food_categories.category_name === category))
@@ -94,6 +109,9 @@ export default function Menu() {
           <button className="btn" disabled={busy || address.trim().length < 10} onClick={cash}>Place order, pay ₹{(subtotal + tax).toFixed(2)} in cash</button>
         </div>}
       </div>}
+      {placed && (placed.paid
+        ? <p role="status" className="card my-3 border-green-500 text-green-400">✅ Payment successful. Order {placed.ref} is confirmed.</p>
+        : <p role="status" className="card my-3 text-orange-300">⏳ Order {placed.ref} received. Waiting for payment confirmation…</p>)}
       <p role="status" className="my-3 text-orange-300">{status}</p>
     </div>
   )
