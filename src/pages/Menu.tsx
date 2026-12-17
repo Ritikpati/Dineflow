@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { call, loadRazorpay } from './Book'
+import UpiPay from '../components/UpiPay'
 import { supabase } from '../services/supabase'
 
 type Food = { id: string; name: string; description: string | null; price: number; image_url: string | null; food_categories: { category_name: string } }
@@ -23,22 +23,13 @@ export default function Menu() {
   })
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
-  async function pay() {
+  async function send(utr: string) {
     setBusy(true)
-    setStatus('')
-    try {
-      await loadRazorpay()
-      const order = await call('create-food-order', { items: cart })
-      new (window as any).Razorpay({
-        key: order.key, order_id: order.order_id, amount: order.amount, currency: 'INR', name: 'DineFlow', description: 'Food order',
-        handler: async (response: object) => {
-          try { setStatus(`Order ${(await call('verify-payment', response)).reference} placed. See My Orders.`); setCart({}) }
-          catch (e) { setStatus((e as Error).message) }
-          setBusy(false)
-        },
-        modal: { ondismiss: () => { setBusy(false); setStatus('Payment not completed.') } },
-      }).open()
-    } catch (e) { setStatus((e as Error).message); setBusy(false) }
+    const { data, error } = await supabase.rpc('place_upi_order', { p_items: cart, p_utr: utr })
+    setBusy(false)
+    if (error) return setStatus(error.code === '23505' ? 'That reference number was already used.' : error.message)
+    setStatus(`Order ${data} received. It is confirmed after we check your payment.`)
+    setCart({})
   }
   const shown = items.filter(i => i.name.toLowerCase().includes(search.toLowerCase()) && (!category || i.food_categories.category_name === category))
   if (sort) shown.sort((a, b) => (sort === 'low' ? a.price - b.price : b.price - a.price))
@@ -59,15 +50,15 @@ export default function Menu() {
         </select>
       </div>
       <p>{note || (!shown.length && 'No dishes match.')}</p>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {shown.map(i => (
-          <div key={i.id} className="card !p-2 text-sm">
-            <img src={i.image_url || `/dishes/${i.name.toLowerCase().replace(/ /g, '-')}.jpg`} alt={i.name} className="mb-2 h-24 w-full rounded object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
+          <div key={i.id} className="card !p-3 text-sm">
+            <img src={i.image_url || `/dishes/${i.name.toLowerCase().replace(/ /g, '-')}.jpg`} alt={i.name} className="mb-2 h-32 w-full rounded object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
             <b>{i.name}</b>
             <p className="text-sm text-stone-400">{i.food_categories.category_name}</p>
             <details><summary>Details</summary>{i.description}</details>
             <p className="my-1">₹{i.price}</p>
-            <button className="btn w-full !px-2 !py-1" onClick={() => change(i.id, 1)}>Add to cart</button>
+            <button className="btn w-full" onClick={() => change(i.id, 1)}>Add to cart</button>
           </div>
         ))}
       </div>
@@ -83,7 +74,7 @@ export default function Menu() {
         ))}
         <p>Subtotal ₹{subtotal.toFixed(2)}, estimated tax (5%) ₹{tax.toFixed(2)}</p>
         <p className="font-bold">Total ₹{(subtotal + tax).toFixed(2)}</p>
-        <button className="btn mt-2" disabled={busy} onClick={pay}>Pay and place order</button>
+        <UpiPay amount={subtotal + tax} busy={busy} onSubmit={send} />
       </div>}
       <p role="status" className="my-3 text-orange-300">{status}</p>
     </div>
