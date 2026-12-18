@@ -222,7 +222,7 @@ export default function Admin() {
         <img
           src="/logo.png"
           alt={`${restaurant} logo`}
-          className="absolute left-14 top-0 h-16 w-14 rounded-2xl object-contain"
+          className="absolute left-11 top-0 h-17 w-14 rounded-2xl object-contain"
         />
         <p className="font-serif text-3xl font-bold">Welcome Ritik</p>
         <p className="text-xl text-orange-400">{restaurant}</p>
