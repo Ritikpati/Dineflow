@@ -217,6 +217,7 @@ export default function Admin() {
             "Overview",
             "Payments",
             "Orders",
+            "Kitchen",
             "Food",
             "Tables",
             "Bookings",
@@ -239,6 +240,8 @@ export default function Admin() {
             <Payments />
           ) : tab === "Orders" ? (
             <Orders />
+          ) : tab === "Kitchen" ? (
+            <Kitchen />
           ) : tab === "Food" ? (
             <Food />
           ) : tab === "Tables" ? (
@@ -279,7 +282,7 @@ function useRows(table: string, select: string, order: string) {
     );
     load();
   };
-  return { rows, msg, setMsg, run };
+  return { rows, msg, setMsg, run, load };
 }
 
 type Detail = { main: string; sub: string };
@@ -808,6 +811,68 @@ function Payments() {
           </button>
         </div>
       ))}
+    </>
+  );
+}
+
+function Kitchen() {
+  const { rows, msg, run, load } = useRows(
+    "food_orders",
+    "*, profiles(full_name,phone), restaurant_tables(table_number), food_order_items(food_name,quantity)",
+    "created_at",
+  );
+  useEffect(() => {
+    const t = setInterval(load, 10000);
+    return () => clearInterval(t);
+  }, []);
+  const set = (id: string, order_status: string) =>
+    run(supabase.from("food_orders").update({ order_status }).eq("id", id));
+  const active = rows.filter(
+    (o) => !["served", "cancelled"].includes(o.order_status),
+  );
+  const next: Record<string, [string, string]> = {
+    pending: ["confirmed", "Accept"],
+    confirmed: ["preparing", "Start cooking"],
+    preparing: ["ready", "Mark ready"],
+    ready: ["served", "Mark served"],
+  };
+  return (
+    <>
+      <p role="status">{msg || (!active.length && "No active orders.")}</p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {active.map((o) => (
+          <div key={o.id} className="card border-orange-500/40">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-2xl font-bold text-orange-400">
+                {o.restaurant_tables?.table_number
+                  ? `Table ${o.restaurant_tables.table_number}`
+                  : "No table"}
+              </span>
+              <span className="rounded-full bg-black/40 px-3 py-1 text-sm">
+                {o.order_status}
+              </span>
+            </div>
+            <ul className="mb-2 list-disc pl-5">
+              {o.food_order_items.map((i: Row, k: number) => (
+                <li key={k}>
+                  {i.quantity} × {i.food_name}
+                </li>
+              ))}
+            </ul>
+            <p className="text-sm text-stone-300">
+              {o.profiles?.full_name}, {o.profiles?.phone}
+            </p>
+            {next[o.order_status] && (
+              <button
+                className="btn mt-3 w-full"
+                onClick={() => set(o.id, next[o.order_status][0])}
+              >
+                {next[o.order_status][1]}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
     </>
   );
 }
