@@ -890,15 +890,32 @@ function Kitchen() {
     "*, profiles(full_name,phone), restaurant_tables(table_number), food_order_items(food_name,quantity)",
     "created_at",
   );
+  const [date, setDate] = useState("");
   useEffect(() => {
     const t = setInterval(load, 10000);
     return () => clearInterval(t);
   }, []);
   const set = (id: string, order_status: string) =>
     run(supabase.from("food_orders").update({ order_status }).eq("id", id));
+  const dayOf = (iso: string) =>
+    new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const timeOf = (iso: string) =>
+    new Date(iso).toLocaleTimeString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  const today = dayOf(new Date().toISOString());
   const active = rows.filter(
-    (o) => !["served", "cancelled"].includes(o.order_status),
+    (o) =>
+      !["served", "cancelled"].includes(o.order_status) &&
+      (!date || dayOf(o.created_at) === date),
   );
+  const groups = active.reduce<Record<string, Row[]>>((g, o) => {
+    (g[dayOf(o.created_at)] ||= []).push(o);
+    return g;
+  }, {});
+  const days = Object.keys(groups).sort().reverse();
   const next: Record<string, [string, string]> = {
     pending: ["confirmed", "Accept"],
     confirmed: ["preparing", "Start cooking"],
@@ -907,41 +924,75 @@ function Kitchen() {
   };
   return (
     <>
-      <p role="status">{msg || (!active.length && "No active orders.")}</p>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {active.map((o) => (
-          <div key={o.id} className="card border-orange-500/40">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-2xl font-bold text-orange-400">
-                {o.restaurant_tables?.table_number
-                  ? `Table ${o.restaurant_tables.table_number}`
-                  : "No table"}
-              </span>
-              <span className="rounded-full bg-black/40 px-3 py-1 text-sm">
-                {o.order_status}
-              </span>
-            </div>
-            <ul className="mb-2 list-disc pl-5">
-              {o.food_order_items.map((i: Row, k: number) => (
-                <li key={k}>
-                  {i.quantity} × {i.food_name}
-                </li>
-              ))}
-            </ul>
-            <p className="text-sm text-stone-300">
-              {o.profiles?.full_name}, {o.profiles?.phone}
-            </p>
-            {next[o.order_status] && (
-              <button
-                className="btn mt-3 w-full"
-                onClick={() => set(o.id, next[o.order_status][0])}
-              >
-                {next[o.order_status][1]}
-              </button>
-            )}
-          </div>
-        ))}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <input
+          type="date"
+          className="field !w-auto"
+          aria-label="Filter by date"
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+        />
+        <button
+          type="button"
+          className={date === today ? "btn" : "card"}
+          onClick={() => setDate(today)}
+        >
+          Today
+        </button>
+        <button
+          type="button"
+          className={!date ? "btn" : "card"}
+          onClick={() => setDate("")}
+        >
+          All dates
+        </button>
       </div>
+      <p role="status">{msg || (!active.length && "No active orders.")}</p>
+      {days.map((d) => (
+        <div key={d} className="mb-5">
+          <p className="mb-2 text-lg font-bold text-orange-300">
+            {d === today ? `Today (${d})` : d} · {groups[d].length}{" "}
+            {groups[d].length === 1 ? "order" : "orders"}
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {groups[d].map((o) => (
+              <div key={o.id} className="card border-orange-500/40">
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="text-2xl font-bold text-orange-400">
+                    {o.restaurant_tables?.table_number
+                      ? `Table ${o.restaurant_tables.table_number}`
+                      : "No table"}
+                  </span>
+                  <span className="rounded-full bg-black/40 px-3 py-1 text-sm">
+                    {o.order_status}
+                  </span>
+                </div>
+                <p className="mb-2 text-sm text-stone-300">
+                  🕒 {dayOf(o.created_at)} · {timeOf(o.created_at)}
+                </p>
+                <ul className="mb-2 list-disc pl-5">
+                  {o.food_order_items.map((i: Row, k: number) => (
+                    <li key={k}>
+                      {i.quantity} × {i.food_name}
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-sm text-stone-300">
+                  {o.profiles?.full_name}, {o.profiles?.phone}
+                </p>
+                {next[o.order_status] && (
+                  <button
+                    className="btn mt-3 w-full"
+                    onClick={() => set(o.id, next[o.order_status][0])}
+                  >
+                    {next[o.order_status][1]}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
     </>
   );
 }
