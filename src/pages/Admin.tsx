@@ -891,6 +891,7 @@ function Kitchen() {
     "created_at",
   );
   const [date, setDate] = useState("");
+  const [view, setView] = useState<"active" | "done">("active");
   useEffect(() => {
     const t = setInterval(load, 10000);
     return () => clearInterval(t);
@@ -906,13 +907,14 @@ function Kitchen() {
       minute: "2-digit",
     });
   const today = dayOf(new Date().toISOString());
-  const active = rows.filter(
-    (o) =>
-      !!o.table_id &&
-      !["served", "cancelled"].includes(o.order_status) &&
-      (!date || dayOf(o.created_at) === date),
+  const inDate = (o: Row) => !date || dayOf(o.created_at) === date;
+  const tableOrders = rows.filter((o) => !!o.table_id && inDate(o));
+  const activeAll = tableOrders.filter(
+    (o) => !["served", "cancelled"].includes(o.order_status),
   );
-  const groups = active.reduce<Record<string, Row[]>>((g, o) => {
+  const doneAll = tableOrders.filter((o) => o.order_status === "served");
+  const shown = view === "done" ? doneAll : activeAll;
+  const groups = shown.reduce<Record<string, Row[]>>((g, o) => {
     (g[dayOf(o.created_at)] ||= []).push(o);
     return g;
   }, {});
@@ -921,7 +923,7 @@ function Kitchen() {
     pending: ["confirmed", "Accept"],
     confirmed: ["preparing", "Start cooking"],
     preparing: ["ready", "Mark ready"],
-    ready: ["served", "Mark served"],
+    ready: ["served", "Done ✓"],
   };
   return (
     <>
@@ -947,8 +949,27 @@ function Kitchen() {
         >
           All dates
         </button>
+        <span className="mx-1 h-6 w-px bg-white/20" aria-hidden="true" />
+        <button
+          type="button"
+          className={view === "active" ? "btn" : "card"}
+          onClick={() => setView("active")}
+        >
+          🔥 Active ({activeAll.length})
+        </button>
+        <button
+          type="button"
+          className={view === "done" ? "btn !bg-green-600" : "card"}
+          onClick={() => setView("done")}
+        >
+          ✅ Completed ({doneAll.length})
+        </button>
       </div>
-      <p role="status">{msg || (!active.length && "No active orders.")}</p>
+      <p role="status">
+        {msg ||
+          (!shown.length &&
+            (view === "done" ? "No completed orders." : "No active orders."))}
+      </p>
       {days.map((d) => (
         <div key={d} className="mb-5">
           <p className="mb-2 text-lg font-bold text-orange-300">
@@ -957,7 +978,10 @@ function Kitchen() {
           </p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {groups[d].map((o) => (
-              <div key={o.id} className="card border-orange-500/40">
+              <div
+                key={o.id}
+                className={`card ${view === "done" ? "border-green-500/50" : "border-orange-500/40"}`}
+              >
                 <div className="mb-1 flex items-center justify-between">
                   <span className="text-2xl font-bold text-orange-400">
                     {o.restaurant_tables?.table_number
@@ -965,7 +989,7 @@ function Kitchen() {
                       : "No table"}
                   </span>
                   <span className="rounded-full bg-black/40 px-3 py-1 text-sm">
-                    {o.order_status}
+                    {view === "done" ? "✅ completed" : o.order_status}
                   </span>
                 </div>
                 <p className="mb-2 text-sm text-stone-300">
@@ -981,7 +1005,7 @@ function Kitchen() {
                 <p className="text-sm text-stone-300">
                   {o.profiles?.full_name}, {o.profiles?.phone}
                 </p>
-                {next[o.order_status] && (
+                {view === "active" && next[o.order_status] && (
                   <button
                     className="btn mt-3 w-full"
                     onClick={() => set(o.id, next[o.order_status][0])}
