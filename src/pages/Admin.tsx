@@ -844,75 +844,143 @@ function Payments() {
     "*, payments(profiles(full_name,phone))",
     "created_at",
   );
+  const [view, setView] = useState<"pending" | "done">("pending");
   const waiting = pays.rows.filter(
     (p) => p.payment_status === "pending" && p.upi_reference,
   );
+  const paid = pays.rows.filter((p) => p.payment_status === "paid").reverse();
   const due = refunds.rows.filter((r) => r.refund_status === "pending");
+  const sent = refunds.rows
+    .filter((r) => r.refund_status === "completed")
+    .reverse();
+  const when = (iso?: string) =>
+    iso
+      ? new Date(iso).toLocaleString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : "";
   return (
     <>
+      <div className="mb-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={view === "pending" ? "btn" : "card"}
+          onClick={() => setView("pending")}
+        >
+          ⏳ Pending ({waiting.length + due.length})
+        </button>
+        <button
+          type="button"
+          className={view === "done" ? "btn !bg-green-600" : "card"}
+          onClick={() => setView("done")}
+        >
+          ✅ Completed ({paid.length + sent.length})
+        </button>
+      </div>
       <p role="status">{pays.msg || refunds.msg}</p>
-      <p className="mb-2">Check your bank before approving.</p>
-      {!waiting.length && <p>No payments waiting.</p>}
-      {waiting.map((p) => (
-        <div key={p.id} className="card mb-2 flex flex-wrap items-center gap-3">
-          <span className="mr-auto">
-            ₹{p.amount}, UTR {p.upi_reference}
-            <br />
-            {p.profiles.full_name}, {p.profiles.phone} (
-            {p.booking_id ? "table" : "food"})
-          </span>
-          <button
-            className="btn"
-            onClick={() =>
-              pays.run(
-                supabase
-                  .from("payments")
-                  .update({ payment_status: "paid" })
-                  .eq("id", p.id),
-              )
-            }
-          >
-            Approve
-          </button>
-          <button
-            onClick={() =>
-              confirm("Reject this payment?") &&
-              pays.run(
-                supabase
-                  .from("payments")
-                  .update({ payment_status: "failed" })
-                  .eq("id", p.id),
-              )
-            }
-          >
-            Reject
-          </button>
-        </div>
-      ))}
-      <h2>Refunds to send</h2>
-      {!due.length && <p>No refunds due.</p>}
-      {due.map((r) => (
-        <div key={r.id} className="card mb-2 flex flex-wrap gap-3">
-          <span className="mr-auto">
-            ₹{r.refund_amount} to {r.payments.profiles.full_name},{" "}
-            {r.payments.profiles.phone}
-          </span>
-          <button
-            className="btn"
-            onClick={() =>
-              confirm("Have you sent this money?") &&
-              refunds.run(
-                supabase
-                  .from("refunds")
-                  .update({ refund_status: "completed" })
-                  .eq("id", r.id),
-              )
-            }
-          >
-            Mark sent
-          </button>
-        </div>
-      ))}
+
+      {view === "pending" && (
+        <>
+          <p className="mb-2">Check your bank before approving.</p>
+          {!waiting.length && <p>No payments waiting.</p>}
+          {waiting.map((p) => (
+            <div key={p.id} className="card mb-2 flex flex-wrap items-center gap-3">
+              <span className="mr-auto">
+                ₹{p.amount}, UTR {p.upi_reference}
+                <br />
+                {p.profiles.full_name}, {p.profiles.phone} (
+                {p.booking_id ? "table" : "food"})
+                <br />
+                <span className="text-sm text-stone-300">
+                  🕒 {when(p.created_at)}
+                </span>
+              </span>
+              <button
+                className="btn"
+                onClick={() =>
+                  pays.run(
+                    supabase
+                      .from("payments")
+                      .update({ payment_status: "paid" })
+                      .eq("id", p.id),
+                  )
+                }
+              >
+                Approve
+              </button>
+              <button
+                onClick={() =>
+                  confirm("Reject this payment?") &&
+                  pays.run(
+                    supabase
+                      .from("payments")
+                      .update({ payment_status: "failed" })
+                      .eq("id", p.id),
+                  )
+                }
+              >
+                Reject
+              </button>
+            </div>
+          ))}
+          <h2>Refunds to send</h2>
+          {!due.length && <p>No refunds due.</p>}
+          {due.map((r) => (
+            <div key={r.id} className="card mb-2 flex flex-wrap gap-3">
+              <span className="mr-auto">
+                ₹{r.refund_amount} to {r.payments.profiles.full_name},{" "}
+                {r.payments.profiles.phone}
+              </span>
+              <button
+                className="btn"
+                onClick={() =>
+                  confirm("Have you sent this money?") &&
+                  refunds.run(
+                    supabase
+                      .from("refunds")
+                      .update({ refund_status: "completed" })
+                      .eq("id", r.id),
+                  )
+                }
+              >
+                Mark sent
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+
+      {view === "done" && (
+        <>
+          <h2>Payments received</h2>
+          {!paid.length && <p>No completed payments yet.</p>}
+          {paid.map((p) => (
+            <div key={p.id} className="card mb-2 border-green-500/50">
+              <b className="text-green-400">✅ ₹{p.amount}</b>, UTR{" "}
+              {p.upi_reference ?? "-"}
+              <p>
+                {p.profiles?.full_name}, {p.profiles?.phone} (
+                {p.booking_id ? "table" : "food"})
+              </p>
+              <p className="text-sm text-stone-300">🕒 {when(p.created_at)}</p>
+            </div>
+          ))}
+          <h2>Refunds sent</h2>
+          {!sent.length && <p>No refunds sent yet.</p>}
+          {sent.map((r) => (
+            <div key={r.id} className="card mb-2 border-green-500/50">
+              ₹{r.refund_amount} to {r.payments?.profiles?.full_name},{" "}
+              {r.payments?.profiles?.phone}
+              <p className="text-sm text-stone-300">🕒 {when(r.created_at)}</p>
+            </div>
+          ))}
+        </>
+      )}
     </>
   );
 }
@@ -1063,53 +1131,83 @@ function Orders() {
   );
   const set = (id: string, v: Row) =>
     run(supabase.from("food_orders").update(v).eq("id", id));
+  const next: Record<string, [string, string]> = {
+    pending: ["confirmed", "Accept"],
+    confirmed: ["preparing", "Start cooking"],
+    preparing: ["ready", "Mark ready"],
+    ready: ["served", "Mark served"],
+  };
+  const cartRows = rows.filter((o) => !o.table_id);
   return (
     <>
-      <p role="status">{msg || (!rows.some((o) => !o.table_id) && "No orders.")}</p>
-      {[...rows]
-        .filter((o) => !o.table_id)
-        .reverse()
-        .map((o) => (
-        <div key={o.id} className="card mb-2">
-          <b>{o.order_reference}</b>: ₹{o.total_amount},{" "}
-          {o.payment_method === "cod" ? "cash" : "UPI"}, {o.payment_status}
-          <p>
-            {o.food_order_items
-              .map((i: Row) => `${i.quantity} × ${i.food_name}`)
-              .join(", ")}
-          </p>
-          <p>
-            {o.profiles.full_name}, {o.profiles.phone} {o.delivery_address}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-3">
-            <select
-              className="field !w-44"
-              aria-label="Order status"
-              value={o.order_status}
-              onChange={(e) => set(o.id, { order_status: e.target.value })}
-            >
-              {[
-                "pending",
-                "confirmed",
-                "preparing",
-                "ready",
-                "served",
-                "cancelled",
-              ].map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-            {o.payment_method === "cod" && o.payment_status !== "paid" && (
-              <button
-                className="btn"
-                onClick={() => set(o.id, { payment_status: "paid" })}
-              >
-                Cash received
-              </button>
-            )}
+      <p role="status">{msg || (!cartRows.length && "No orders.")}</p>
+      {[...cartRows].reverse().map((o) => {
+        const cashDue =
+          o.payment_method === "cod" && o.payment_status !== "paid";
+        const open = !["served", "cancelled"].includes(o.order_status);
+        return (
+          <div key={o.id} className="card mb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <b>{o.order_reference}</b>: ₹{o.total_amount},{" "}
+                {o.payment_method === "cod" ? "cash" : "UPI"},{" "}
+                {o.payment_status}
+              </span>
+              <span className="rounded-full bg-black/40 px-3 py-1 text-sm">
+                {o.order_status}
+              </span>
+            </div>
+            <p>
+              {o.food_order_items
+                .map((i: Row) => `${i.quantity} × ${i.food_name}`)
+                .join(", ")}
+            </p>
+            <p>
+              {o.profiles.full_name}, {o.profiles.phone} {o.delivery_address}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              {open &&
+                (o.order_status === "ready" && cashDue ? (
+                  <button
+                    className="btn !bg-green-600"
+                    onClick={() => set(o.id, { payment_status: "paid" })}
+                  >
+                    💵 Cash received
+                  </button>
+                ) : (
+                  next[o.order_status] && (
+                    <button
+                      className="btn"
+                      onClick={() =>
+                        set(o.id, { order_status: next[o.order_status][0] })
+                      }
+                    >
+                      {next[o.order_status][1]}
+                    </button>
+                  )
+                ))}
+              {open && (
+                <button
+                  type="button"
+                  className="underline"
+                  onClick={() =>
+                    confirm(`Cancel ${o.order_reference}?`) &&
+                    set(o.id, { order_status: "cancelled" })
+                  }
+                >
+                  Cancel order
+                </button>
+              )}
+              {o.order_status === "served" && (
+                <span className="font-bold text-green-400">✅ Served</span>
+              )}
+              {o.order_status === "cancelled" && (
+                <span className="font-bold text-red-400">❌ Cancelled</span>
+              )}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </>
   );
 }
