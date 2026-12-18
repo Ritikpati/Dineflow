@@ -88,12 +88,10 @@ export default function Admin() {
             "linear-gradient(#0c0a0999,#0c0a09cc), url('/admin-bg.jpg')",
         }}
       >
-        {/* <form onSubmit={login} className="w-full max-w-md space-y-4 rounded-3xl border border-white/20 bg-stone-900/70 p-8 backdrop-blur"> */}
         <form
           onSubmit={login}
           className="m-auto w-full max-w-md space-y-4 rounded-3xl border border-white/20 bg-stone-900/70 p-8 backdrop-blur"
         >
-          {/* <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 text-3xl">🍴</div> */}
           <img
             src="/logo.png"
             alt={`${restaurant} logo`}
@@ -153,51 +151,33 @@ export default function Admin() {
   if (state !== "ready")
     return (
       <div
-        className="-m-4 min-h-screen bg-stone-950 bg-cover bg-fixed bg-center p-4 lg:-mx-8 lg:px-8"
+        className="fixed inset-0 z-50 flex overflow-y-auto bg-stone-950 bg-cover bg-center p-4"
         style={{
           backgroundImage:
             "linear-gradient(#0c0a0999,#0c0a09cc), url('/admin-bg.jpg')",
         }}
       >
         <form
-          onSubmit={(state as string) === "login" ? login : change}
-          className="mx-auto mt-24 max-w-sm space-y-3 rounded-2xl bg-stone-900/90 p-6"
+          onSubmit={change}
+          className="m-auto w-full max-w-sm space-y-3 rounded-2xl bg-stone-900/90 p-6"
         >
-          <h1>
-            {(state as string) === "login"
-              ? "Admin login"
-              : "Change your password"}
-          </h1>
-          {(state as string) === "login" && (
-            <input
-              name="username"
-              className="field"
-              placeholder="Username"
-              required
-            />
-          )}
+          <h1>Change your password</h1>
           <input
             name="password"
             type="password"
             className="field"
-            placeholder={
-              (state as string) === "login" ? "Password" : "New password"
-            }
+            placeholder="New password"
             required
           />
-          {state === "password" && (
-            <input
-              name="confirm"
-              type="password"
-              className="field"
-              placeholder="Confirm password"
-              required
-            />
-          )}
+          <input
+            name="confirm"
+            type="password"
+            className="field"
+            placeholder="Confirm password"
+            required
+          />
           <p role="alert">{msg}</p>
-          <button className="btn">
-            {(state as string) === "login" ? "Login" : "Save"}
-          </button>
+          <button className="btn">Save</button>
           <button type="button" className="ml-4 underline" onClick={logout}>
             Log out
           </button>
@@ -214,18 +194,22 @@ export default function Admin() {
             "linear-gradient(#0c0a0999,#0c0a09cc), url('/admin-bg.jpg')",
         }}
       />
-      {/* <header className="mb-6 text-center">
-        <p className="font-serif text-3xl font-bold">Welcome Ritik</p>
-        <p className="text-xl text-orange-400">{restaurant}</p>
-      </header> */}
       <header className="relative mb-6 text-center">
         <img
           src="/logo.png"
           alt={`${restaurant} logo`}
-          className="absolute left-11 top-0 h-17 w-14 rounded-2xl object-contain"
+          className="absolute left-2 top-0 h-14 w-14 rounded-2xl object-contain"
         />
         <p className="font-serif text-3xl font-bold">Welcome Ritik</p>
         <p className="text-xl text-orange-400">{restaurant}</p>
+        <button
+          onClick={logout}
+          aria-label="Log out"
+          title="Log out"
+          className="absolute right-2 top-0 flex h-12 w-12 items-center justify-center rounded-full border border-orange-500/40 bg-black/40 text-2xl transition hover:bg-orange-600/30"
+        >
+          🚪
+        </button>
       </header>
       <div className="flex flex-col gap-4 md:flex-row">
         <aside className="flex flex-wrap gap-2 md:w-40 md:flex-col">
@@ -246,9 +230,6 @@ export default function Admin() {
               {t}
             </button>
           ))}
-          <button onClick={logout} className="underline">
-            Log out
-          </button>
         </aside>
         <section className="min-w-0 grow">
           <h1 className="mb-4">{tab}</h1>
@@ -303,6 +284,17 @@ function useRows(table: string, select: string, order: string) {
 
 function Overview() {
   const [stats, setStats] = useState<[string, string | number][]>([]);
+  const icons: Record<string, string> = {
+    Customers: "👥",
+    Tables: "🪑",
+    "Disabled tables": "🚫",
+    Reservations: "📅",
+    "Today's": "🗓️",
+    "Lunch today": "🍽️",
+    "Dinner today": "🛎️",
+    Cancelled: "❌",
+    Revenue: "📈",
+  };
   useEffect(() => {
     const today = new Date().toLocaleDateString("en-CA", {
       timeZone: "Asia/Kolkata",
@@ -337,11 +329,25 @@ function Overview() {
     });
   }, []);
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {stats.map(([l, n]) => (
-        <div key={l} className="card">
-          <p className="text-2xl font-bold">{n}</p>
-          {l}
+        <div
+          key={l}
+          className="flex items-center justify-between rounded-2xl border border-white/10 p-5 backdrop-blur"
+          style={{
+            background:
+              "linear-gradient(135deg, rgba(41,37,36,0.92) 55%, rgba(234,88,12,0.35))",
+            boxShadow:
+              "inset 0 -2px 0 rgba(249,115,22,0.85), 0 8px 20px rgba(0,0,0,0.4)",
+          }}
+        >
+          <div>
+            <p className="text-3xl font-bold">{n}</p>
+            <p className="text-stone-200">{l}</p>
+          </div>
+          <span className="flex h-14 w-14 items-center justify-center rounded-full border border-orange-500/40 bg-black/40 text-2xl">
+            {icons[l]}
+          </span>
         </div>
       ))}
     </div>
