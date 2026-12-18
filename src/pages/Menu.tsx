@@ -64,30 +64,31 @@ export default function Menu() {
   const [tableId, setTableId] = useState('')
   const [qty, setQty] = useState(1)
   const [nowMethod, setNowMethod] = useState<'' | 'upi' | 'cod'>('')
+  const [nowMsg, setNowMsg] = useState<{ ok: boolean; text: string } | null>(null)
   useEffect(() => {
     supabase.from('restaurant_tables').select('id,table_number').eq('is_active', true).order('table_number')
       .then(({ data }) => setTables((data as TableRow[]) ?? []))
   }, [])
-  const openOrderNow = (item: Food) => { setOrderNowItem(item); setTableId(''); setQty(1); setNowMethod('') }
+  const openOrderNow = (item: Food) => { setOrderNowItem(item); setTableId(''); setQty(1); setNowMethod(''); setNowMsg(null) }
   async function placeNow(kind: 'cod' | 'upi', utr?: string) {
     if (!orderNowItem) return
     const table = tables.find(t => t.id === tableId)
-    if (!table) return setStatus('Please select your table.')
+    if (!table) return setNowMsg({ ok: false, text: 'Please select your table.' })
     const p_items = { [orderNowItem.id]: qty }
+    setNowMsg(null)
     setBusy(true)
     const { data, error } = kind === 'cod'
       ? await supabase.rpc('place_cod_order', { p_items, p_address: `Dine-in at table ${table.table_number}` })
       : await supabase.rpc('place_upi_order', { p_items, p_utr: utr })
     if (error) {
       setBusy(false)
-      return setStatus(error.code === '23505' ? 'That reference number was already used.' : error.message)
+      return setNowMsg({ ok: false, text: error.code === '23505' ? 'That reference number was already used.' : error.message })
     }
     const { error: tableError } = await supabase.rpc('set_order_table', { p_ref: data, p_table: tableId })
     setBusy(false)
-    setOrderNowItem(null)
-    if (tableError) return setStatus(`Order ${data} placed, but the table was not saved: ${tableError.message}`)
-    if (kind === 'upi') { setStatus(''); setPlaced({ ref: data as string, paid: true }) }
-    else setStatus(`Order ${data} sent to the kitchen for table ${table.table_number}. Pay cash at the table.`)
+    if (tableError) return setNowMsg({ ok: false, text: `Order ${data} was placed, but the table was not saved: ${tableError.message}` })
+    if (kind === 'upi') setPlaced({ ref: data as string, paid: true })
+    setNowMsg({ ok: true, text: `✅ Order ${data} placed successfully for table ${table.table_number}. ${kind === 'cod' ? 'The kitchen has it. Pay cash at the table.' : 'Payment received.'}` })
   }
 
   const shown = items.filter(i => i.name.toLowerCase().includes(search.toLowerCase()) && (!category || i.food_categories.category_name === category))
@@ -160,26 +161,33 @@ export default function Menu() {
       {orderNowItem && (
         <div className="fixed inset-0 z-50 flex overflow-y-auto bg-black/70 p-4">
           <div className="card m-auto w-full max-w-sm space-y-3">
-            <h2>Order {orderNowItem.name}</h2>
-            <div className="flex items-center gap-3">
-              <span className="mr-auto">₹{orderNowItem.price} each</span>
-              <button type="button" aria-label="Decrease" onClick={() => setQty(q => Math.max(1, q - 1))}>−</button>{qty}
-              <button type="button" aria-label="Increase" onClick={() => setQty(q => q + 1)}>+</button>
-            </div>
-            <select className="field" aria-label="Your table" value={tableId} onChange={e => setTableId(e.target.value)}>
-              <option value="">Select your table</option>
-              {tables.map(t => <option key={t.id} value={t.id}>Table {t.table_number}</option>)}
-            </select>
-            <p className="font-bold">Total ₹{nowTotal.toFixed(2)} (incl. 5% tax)</p>
-            {tableId && <>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" className={nowMethod === 'upi' ? 'btn' : 'card'} onClick={() => setNowMethod('upi')}>Pay now (QR)</button>
-                <button type="button" className={nowMethod === 'cod' ? 'btn' : 'card'} onClick={() => setNowMethod('cod')}>Pay cash at table</button>
+            {nowMsg?.ok ? <>
+              <p role="status" className="text-green-400">{nowMsg.text}</p>
+              <button type="button" className="btn w-full" onClick={() => setOrderNowItem(null)}>Done</button>
+            </> : <>
+              <h2>Order {orderNowItem.name}</h2>
+              <div className="flex items-center gap-3">
+                <span className="mr-auto">₹{orderNowItem.price} each</span>
+                <button type="button" aria-label="Decrease" onClick={() => setQty(q => Math.max(1, q - 1))}>−</button>{qty}
+                <button type="button" aria-label="Increase" onClick={() => setQty(q => q + 1)}>+</button>
               </div>
-              {nowMethod === 'upi' && <UpiPay amount={nowTotal} busy={busy} onSubmit={utr => placeNow('upi', utr)} />}
-              {nowMethod === 'cod' && <button type="button" className="btn w-full" disabled={busy} onClick={() => placeNow('cod')}>Send to kitchen</button>}
+              <select className="field" aria-label="Your table" value={tableId} onChange={e => setTableId(e.target.value)}>
+                <option value="">Select your table</option>
+                {tables.map(t => <option key={t.id} value={t.id}>Table {t.table_number}</option>)}
+              </select>
+              <p className="font-bold">Total ₹{nowTotal.toFixed(2)} (incl. 5% tax)</p>
+              {nowMsg && <p role="alert" className="text-red-400">{nowMsg.text}</p>}
+              {tableId && <>
+                <button type="button" className="btn w-full" disabled={busy} onClick={() => placeNow('cod')}>
+                  {busy ? 'Placing order…' : 'Order now · pay cash at table'}
+                </button>
+                <button type="button" className={nowMethod === 'upi' ? 'btn w-full' : 'card w-full'} onClick={() => setNowMethod(nowMethod === 'upi' ? '' : 'upi')}>
+                  Pay online instead (QR)
+                </button>
+                {nowMethod === 'upi' && <UpiPay amount={nowTotal} busy={busy} onSubmit={utr => placeNow('upi', utr)} />}
+              </>}
+              <button type="button" className="underline" onClick={() => setOrderNowItem(null)}>Cancel</button>
             </>}
-            <button type="button" className="underline" onClick={() => setOrderNowItem(null)}>Cancel</button>
           </div>
         </div>
       )}
