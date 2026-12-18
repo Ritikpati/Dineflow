@@ -802,33 +802,186 @@ function Bookings() {
 }
 
 function Customers() {
-  const { rows, msg } = useRows("profiles", "*", "full_name");
+  const { rows, msg, setMsg, load } = useRows("profiles", "*", "full_name");
   const [search, setSearch] = useState("");
+  const [edit, setEdit] = useState<Row | null>(null);
+  const [del, setDel] = useState<Row | null>(null);
+  const [busy, setBusy] = useState(false);
+  const when = (iso?: string) =>
+    iso
+      ? new Date(iso).toLocaleDateString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        })
+      : "";
+  async function save(e: FormEvent<HTMLFormElement>) {
+    const v = values(e);
+    if (!edit) return;
+    setBusy(true);
+    const { error } = await supabase
+      .from("profiles")
+      .update({
+        full_name: v.full_name.trim(),
+        phone: v.phone.trim(),
+        email: v.email.trim(),
+      })
+      .eq("id", edit.id);
+    setBusy(false);
+    setMsg(error ? error.message : "Customer updated.");
+    if (!error) setEdit(null);
+    load();
+  }
+  async function remove() {
+    if (!del) return;
+    setBusy(true);
+    const { error } = await supabase.rpc("admin_delete_customer", {
+      p_id: del.id,
+    });
+    setBusy(false);
+    setMsg(error ? error.message : "Customer deleted.");
+    setDel(null);
+    load();
+  }
+  const list = rows.filter(
+    (c) =>
+      c.role === "customer" &&
+      `${c.full_name} ${c.email} ${c.phone} ${c.id}`
+        .toLowerCase()
+        .includes(search.toLowerCase()),
+  );
   return (
     <>
       <input
         className="field mb-3"
-        placeholder="Search name, email or phone"
+        placeholder="Search name, email, phone or ID"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
-      <p>{msg}</p>
-      {rows
-        .filter(
-          (c) =>
-            c.role === "customer" &&
-            `${c.full_name} ${c.email} ${c.phone}`
-              .toLowerCase()
-              .includes(search.toLowerCase()),
-        )
-        .map((c) => (
-          <div key={c.id} className="card mb-2">
-            <b>{c.full_name}</b>
-            <p>
-              {c.email}, {c.phone}
+      <p role="status">{msg || (!list.length && "No customers.")}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {list.map((c) => (
+          <div key={c.id} className="card">
+            <p className="text-lg font-bold">{c.full_name}</p>
+            <p className="break-all text-sm text-stone-300">
+              🆔 ID: <span title={c.id}>{c.id}</span>
             </p>
+            <p>📞 {c.phone || "-"}</p>
+            <p className="break-all">✉️ {c.email || "-"}</p>
+            {c.created_at && (
+              <p className="text-sm text-stone-300">
+                📅 Joined {when(c.created_at)}
+              </p>
+            )}
+            <div className="mt-3 flex gap-3">
+              <button className="btn" onClick={() => setEdit(c)}>
+                ✏️ Edit
+              </button>
+              <button
+                className="!bg-red-700 rounded-lg px-4 py-2"
+                onClick={() => setDel(c)}
+              >
+                🗑️ Delete
+              </button>
+            </div>
           </div>
         ))}
+      </div>
+
+      {edit && (
+        <div className="fixed inset-0 z-50 flex overflow-y-auto bg-black/70 p-4">
+          <form
+            key={edit.id}
+            onSubmit={save}
+            className="card m-auto w-full max-w-sm space-y-3"
+          >
+            <h2>Edit customer</h2>
+            <p className="break-all text-sm text-stone-300">ID: {edit.id}</p>
+            <label className="block text-sm">
+              Name
+              <input
+                name="full_name"
+                className="field mt-1"
+                defaultValue={edit.full_name}
+                required
+              />
+            </label>
+            <label className="block text-sm">
+              Phone
+              <input
+                name="phone"
+                className="field mt-1"
+                defaultValue={edit.phone}
+                required
+              />
+            </label>
+            <label className="block text-sm">
+              Email
+              <input
+                name="email"
+                type="email"
+                className="field mt-1"
+                defaultValue={edit.email}
+                required
+              />
+            </label>
+            <p className="text-xs text-stone-400">
+              Changing the email here updates the saved profile only, not the
+              customer's login email.
+            </p>
+            <button className="btn w-full" disabled={busy}>
+              {busy ? "Saving…" : "Save changes"}
+            </button>
+            <button
+              type="button"
+              className="underline"
+              onClick={() => setEdit(null)}
+            >
+              Cancel
+            </button>
+          </form>
+        </div>
+      )}
+
+      {del && (
+        <div
+          className="fixed inset-0 z-50 flex overflow-y-auto bg-black/70 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="card m-auto w-full max-w-sm space-y-3 border-red-500">
+            <h2 className="text-red-400">Delete this customer?</h2>
+            <p>Are you sure you want to delete this customer?</p>
+            <div className="rounded-lg bg-black/40 p-3">
+              <p className="font-bold">{del.full_name}</p>
+              <p className="text-sm">{del.phone}</p>
+              <p className="break-all text-sm">{del.email}</p>
+            </div>
+            <p className="text-sm text-stone-300">
+              Their bookings, orders and payment records will be deleted too.
+              This cannot be undone.
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                className="card flex-1"
+                onClick={() => setDel(null)}
+              >
+                No, keep
+              </button>
+              <button
+                type="button"
+                className="!bg-red-700 flex-1 rounded-lg px-4 py-2 font-bold"
+                disabled={busy}
+                onClick={remove}
+              >
+                {busy ? "Deleting…" : "Yes, delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
