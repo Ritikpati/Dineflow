@@ -84,10 +84,17 @@ export default function Admin() {
     className="fixed inset-0 -z-10 bg-stone-950 bg-cover bg-center"
     style={{ backgroundImage: "linear-gradient(#0c0a0999,#0c0a09cc), url('/admin-bg.jpg')" }}
   />
-      <header className="mb-6 text-center">
-        <p className="font-serif text-3xl font-bold">Welcome Admin</p>
+      {/* <header className="mb-6 text-center">
+        <p className="font-serif text-3xl font-bold">Welcome Ritik</p>
         <p className="text-xl text-orange-400">{restaurant}</p>
-      </header>
+      </header> */}
+       <header className="mb-6 flex items-center justify-center gap-3">
+        <img src="/logo.png" alt={`${restaurant} logo`} className="h-14 w-14 rounded-2xl object-contain" />
+         <div className="text-center">
+           <p className="font-serif text-3xl font-bold">Welcome Ritik</p>
+              <p className="text-xl text-orange-400">{restaurant}</p>
+        </div>
+       </header>
     <div className="flex flex-col gap-4 md:flex-row">
       <aside className="flex flex-wrap gap-2 md:w-40 md:flex-col">
         {['Overview', 'Payments', 'Orders', 'Food', 'Tables', 'Bookings', 'Customers'].map(t => <button key={t} onClick={() => setTab(t)} className={tab === t ? 'btn' : 'card'}>{t}</button>)}
