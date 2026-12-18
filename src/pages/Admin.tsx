@@ -860,21 +860,22 @@ function Customers() {
         onChange={(e) => setSearch(e.target.value)}
       />
       <p role="status">{msg || (!list.length && "No customers.")}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="space-y-2">
         {list.map((c) => (
-          <div key={c.id} className="card">
-            <p className="text-lg font-bold">{c.full_name}</p>
-            <p className="break-all text-sm text-stone-300">
-              🆔 ID: <span title={c.id}>{c.id}</span>
-            </p>
-            <p>📞 {c.phone || "-"}</p>
-            <p className="break-all">✉️ {c.email || "-"}</p>
+          <div
+            key={c.id}
+            className="card flex flex-wrap items-center gap-x-6 gap-y-1 !py-3"
+          >
+            <span className="font-bold">{c.full_name}</span>
+            <span className="break-all text-sm text-stone-300">🆔 {c.id}</span>
+            <span>📞 {c.phone || "-"}</span>
+            <span className="break-all">✉️ {c.email || "-"}</span>
             {c.created_at && (
-              <p className="text-sm text-stone-300">
-                📅 Joined {when(c.created_at)}
-              </p>
+              <span className="text-sm text-stone-300">
+                📅 {when(c.created_at)}
+              </span>
             )}
-            <div className="mt-3 flex gap-3">
+            <span className="ml-auto flex gap-2">
               <button className="btn" onClick={() => setEdit(c)}>
                 ✏️ Edit
               </button>
@@ -884,7 +885,7 @@ function Customers() {
               >
                 🗑️ Delete
               </button>
-            </div>
+            </span>
           </div>
         ))}
       </div>
