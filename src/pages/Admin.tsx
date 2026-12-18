@@ -285,33 +285,39 @@ function useRows(table: string, select: string, order: string) {
   return { rows, msg, setMsg, run, load };
 }
 
-type Detail = { main: string; sub: string };
+type Detail = { date: string; main: string; sub: string };
+
+const dayOf = (iso?: string) =>
+  iso
+    ? new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
+    : "";
 
 function Overview() {
-  const [stats, setStats] = useState<[string, string | number][]>([]);
-  const [details, setDetails] = useState<Record<string, Detail[]>>({});
+  const [data, setData] = useState<{
+    customers: Row[];
+    tables: Row[];
+    bookings: Row[];
+    orders: Row[];
+    pays: Row[];
+  } | null>(null);
+  const [date, setDate] = useState("");
   const [open, setOpen] = useState("");
+  const today = dayOf(new Date().toISOString());
   const icons: Record<string, string> = {
     Customers: "👥",
     Tables: "🪑",
     "Disabled tables": "🚫",
     Reservations: "📅",
-    "Today's": "🗓️",
-    "Lunch today": "🍽️",
-    "Dinner today": "🛎️",
+    "Food orders": "🧾",
+    Lunch: "🍽️",
+    Dinner: "🛎️",
     Cancelled: "❌",
     Revenue: "📈",
   };
 
   useEffect(() => {
-    const today = new Date().toLocaleDateString("en-CA", {
-      timeZone: "Asia/Kolkata",
-    });
     Promise.all([
-      supabase
-        .from("profiles")
-        .select("full_name,email,phone")
-        .eq("role", "customer"),
+      supabase.from("profiles").select("*").eq("role", "customer"),
       supabase.from("restaurant_tables").select("*").order("table_number"),
       supabase
         .from("table_bookings")
@@ -321,65 +327,121 @@ function Overview() {
         .in("booking_status", ["confirmed", "completed", "cancelled"])
         .order("booking_date", { ascending: false }),
       supabase
+        .from("food_orders")
+        .select("*, profiles(full_name,phone)")
+        .order("created_at", { ascending: false }),
+      supabase
         .from("payments")
         .select("*, profiles(full_name,phone)")
         .eq("payment_status", "paid")
         .order("created_at", { ascending: false }),
-    ]).then(([c, t, b, p]) => {
-      const customers = c.data ?? [];
-      const tables = t.data ?? [];
-      const all = b.data ?? [];
-      const live = all.filter((x) => x.booking_status !== "cancelled");
-      const now = live.filter((x) => x.booking_date === today);
-      const lunch = now.filter((x) => x.session_type === "lunch");
-      const dinner = now.filter((x) => x.session_type === "dinner");
-      const cancelled = all.filter((x) => x.booking_status === "cancelled");
-      const pays = p.data ?? [];
-
-      const booking = (x: Row): Detail => ({
-        main: `Table ${x.restaurant_tables?.table_number ?? "-"} · ${x.profiles?.full_name ?? "Unknown"}`,
-        sub: `${x.booking_date} ${x.start_time?.slice(0, 5) ?? ""} · ${x.session_type} · ${x.guest_count} guests · ${x.profiles?.phone ?? ""} · ${x.booking_status} · ₹${x.amount_paid ?? 0}`,
-      });
-      const table = (x: Row): Detail => ({
-        main: `Table ${x.table_number}`,
-        sub: `${x.seating_capacity} seats · ${x.table_type} · ${x.is_active ? "active" : "disabled"}`,
-      });
-
-      setStats([
-        ["Customers", customers.length],
-        ["Tables", tables.length],
-        ["Disabled tables", tables.filter((x) => !x.is_active).length],
-        ["Reservations", live.length],
-        ["Today's", now.length],
-        ["Lunch today", lunch.length],
-        ["Dinner today", dinner.length],
-        ["Cancelled", cancelled.length],
-        ["Revenue", `₹${pays.reduce((s, x) => s + Number(x.amount), 0)}`],
-      ]);
-      setDetails({
-        Customers: customers.map((x) => ({
-          main: x.full_name,
-          sub: `${x.phone ?? ""} · ${x.email ?? ""}`,
-        })),
-        Tables: tables.map(table),
-        "Disabled tables": tables.filter((x) => !x.is_active).map(table),
-        Reservations: live.map(booking),
-        "Today's": now.map(booking),
-        "Lunch today": lunch.map(booking),
-        "Dinner today": dinner.map(booking),
-        Cancelled: cancelled.map(booking),
-        Revenue: pays.map((x) => ({
-          main: `₹${x.amount} · ${x.profiles?.full_name ?? "Unknown"}`,
-          sub: `${x.profiles?.phone ?? ""} · ${x.booking_id ? "table" : "food"} · UTR ${x.upi_reference ?? "-"}`,
-        })),
-      });
-    });
+    ]).then(([c, t, b, o, p]) =>
+      setData({
+        customers: c.data ?? [],
+        tables: t.data ?? [],
+        bookings: b.data ?? [],
+        orders: o.data ?? [],
+        pays: p.data ?? [],
+      }),
+    );
   }, []);
 
+  if (!data) return <p>Loading…</p>;
+
+  const inDate = (d: string) => !date || d === date;
+  const customers = data.customers.filter((x) => inDate(dayOf(x.created_at)));
+  const tables = data.tables;
+  const bookings = data.bookings.filter((x) => inDate(x.booking_date));
+  const live = bookings.filter((x) => x.booking_status !== "cancelled");
+  const lunch = live.filter((x) => x.session_type === "lunch");
+  const dinner = live.filter((x) => x.session_type === "dinner");
+  const cancelled = bookings.filter((x) => x.booking_status === "cancelled");
+  const orders = data.orders.filter((x) => inDate(dayOf(x.created_at)));
+  const pays = data.pays.filter((x) => inDate(dayOf(x.created_at)));
+
+  const booking = (x: Row): Detail => ({
+    date: x.booking_date,
+    main: `Table ${x.restaurant_tables?.table_number ?? "-"} · ${x.profiles?.full_name ?? "Unknown"}`,
+    sub: `${x.start_time?.slice(0, 5) ?? ""} · ${x.session_type} · ${x.guest_count} guests · ${x.profiles?.phone ?? ""} · ${x.booking_status} · ₹${x.amount_paid ?? 0}`,
+  });
+  const table = (x: Row): Detail => ({
+    date: "",
+    main: `Table ${x.table_number}`,
+    sub: `${x.seating_capacity} seats · ${x.table_type} · ${x.is_active ? "active" : "disabled"}`,
+  });
+
+  const stats: [string, string | number][] = [
+    ["Customers", customers.length],
+    ["Tables", tables.length],
+    ["Disabled tables", tables.filter((x) => !x.is_active).length],
+    ["Reservations", live.length],
+    ["Food orders", orders.length],
+    ["Lunch", lunch.length],
+    ["Dinner", dinner.length],
+    ["Cancelled", cancelled.length],
+    ["Revenue", `₹${pays.reduce((s, x) => s + Number(x.amount), 0)}`],
+  ];
+
+  const details: Record<string, Detail[]> = {
+    Customers: customers.map((x) => ({
+      date: dayOf(x.created_at),
+      main: x.full_name,
+      sub: `${x.phone ?? ""} · ${x.email ?? ""}`,
+    })),
+    Tables: tables.map(table),
+    "Disabled tables": tables.filter((x) => !x.is_active).map(table),
+    Reservations: live.map(booking),
+    "Food orders": orders.map((x) => ({
+      date: dayOf(x.created_at),
+      main: `${x.order_reference} · ${x.profiles?.full_name ?? "Unknown"}`,
+      sub: `₹${x.total_amount} · ${x.order_status} · ${x.payment_status} · ${x.profiles?.phone ?? ""}`,
+    })),
+    Lunch: lunch.map(booking),
+    Dinner: dinner.map(booking),
+    Cancelled: cancelled.map(booking),
+    Revenue: pays.map((x) => ({
+      date: dayOf(x.created_at),
+      main: `₹${x.amount} · ${x.profiles?.full_name ?? "Unknown"}`,
+      sub: `${x.profiles?.phone ?? ""} · ${x.booking_id ? "table" : "food"} · UTR ${x.upi_reference ?? "-"}`,
+    })),
+  };
+
   const list = details[open] ?? [];
+  const groups = list.reduce<Record<string, Detail[]>>((g, d) => {
+    (g[d.date] ||= []).push(d);
+    return g;
+  }, {});
+  const days = Object.keys(groups).sort().reverse();
 
   return (
     <>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <input
+          type="date"
+          className="field !w-auto"
+          aria-label="Filter by date"
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+        />
+        <button
+          type="button"
+          className={date === today ? "btn" : "card"}
+          onClick={() => setDate(today)}
+        >
+          Today
+        </button>
+        <button
+          type="button"
+          className={!date ? "btn" : "card"}
+          onClick={() => setDate("")}
+        >
+          All dates
+        </button>
+        <span className="text-sm text-stone-300">
+          Showing: {date || "all dates"} (tables are not date-based)
+        </span>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {stats.map(([l, n]) => (
           <button
@@ -424,10 +486,17 @@ function Overview() {
             </button>
           </div>
           {!list.length && <p>Nothing to show.</p>}
-          {list.map((d, i) => (
-            <div key={i} className="card mb-2">
-              <p className="font-bold">{d.main}</p>
-              <p className="text-sm text-stone-300">{d.sub}</p>
+          {days.map((d) => (
+            <div key={d || "all"} className="mb-3">
+              <p className="mb-1 font-bold text-orange-300">
+                {d || "All"} ({groups[d].length})
+              </p>
+              {groups[d].map((x, i) => (
+                <div key={i} className="card mb-2">
+                  <p className="font-bold">{x.main}</p>
+                  <p className="text-sm text-stone-300">{x.sub}</p>
+                </div>
+              ))}
             </div>
           ))}
         </div>
