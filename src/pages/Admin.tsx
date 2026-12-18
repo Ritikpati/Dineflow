@@ -282,8 +282,12 @@ function useRows(table: string, select: string, order: string) {
   return { rows, msg, setMsg, run };
 }
 
+type Detail = { main: string; sub: string };
+
 function Overview() {
   const [stats, setStats] = useState<[string, string | number][]>([]);
+  const [details, setDetails] = useState<Record<string, Detail[]>>({});
+  const [open, setOpen] = useState("");
   const icons: Record<string, string> = {
     Customers: "👥",
     Tables: "🪑",
@@ -295,62 +299,137 @@ function Overview() {
     Cancelled: "❌",
     Revenue: "📈",
   };
+
   useEffect(() => {
     const today = new Date().toLocaleDateString("en-CA", {
       timeZone: "Asia/Kolkata",
     });
     Promise.all([
-      supabase.from("profiles").select("id").eq("role", "customer"),
-      supabase.from("restaurant_tables").select("is_active"),
+      supabase
+        .from("profiles")
+        .select("full_name,email,phone")
+        .eq("role", "customer"),
+      supabase.from("restaurant_tables").select("*").order("table_number"),
       supabase
         .from("table_bookings")
-        .select("booking_date,booking_status,session_type")
-        .in("booking_status", ["confirmed", "completed", "cancelled"]),
-      supabase.from("payments").select("amount").eq("payment_status", "paid"),
+        .select(
+          "*, profiles(full_name,email,phone), restaurant_tables(table_number)",
+        )
+        .in("booking_status", ["confirmed", "completed", "cancelled"])
+        .order("booking_date", { ascending: false }),
+      supabase
+        .from("payments")
+        .select("*, profiles(full_name,phone)")
+        .eq("payment_status", "paid")
+        .order("created_at", { ascending: false }),
     ]).then(([c, t, b, p]) => {
-      const live = (b.data ?? []).filter(
-        (x) => x.booking_status !== "cancelled",
-      );
+      const customers = c.data ?? [];
+      const tables = t.data ?? [];
+      const all = b.data ?? [];
+      const live = all.filter((x) => x.booking_status !== "cancelled");
       const now = live.filter((x) => x.booking_date === today);
+      const lunch = now.filter((x) => x.session_type === "lunch");
+      const dinner = now.filter((x) => x.session_type === "dinner");
+      const cancelled = all.filter((x) => x.booking_status === "cancelled");
+      const pays = p.data ?? [];
+
+      const booking = (x: Row): Detail => ({
+        main: `Table ${x.restaurant_tables?.table_number ?? "-"} · ${x.profiles?.full_name ?? "Unknown"}`,
+        sub: `${x.booking_date} ${x.start_time?.slice(0, 5) ?? ""} · ${x.session_type} · ${x.guest_count} guests · ${x.profiles?.phone ?? ""} · ${x.booking_status} · ₹${x.amount_paid ?? 0}`,
+      });
+      const table = (x: Row): Detail => ({
+        main: `Table ${x.table_number}`,
+        sub: `${x.seating_capacity} seats · ${x.table_type} · ${x.is_active ? "active" : "disabled"}`,
+      });
+
       setStats([
-        ["Customers", c.data?.length ?? 0],
-        ["Tables", t.data?.length ?? 0],
-        ["Disabled tables", t.data?.filter((x) => !x.is_active).length ?? 0],
+        ["Customers", customers.length],
+        ["Tables", tables.length],
+        ["Disabled tables", tables.filter((x) => !x.is_active).length],
         ["Reservations", live.length],
         ["Today's", now.length],
-        ["Lunch today", now.filter((x) => x.session_type === "lunch").length],
-        ["Dinner today", now.filter((x) => x.session_type === "dinner").length],
-        ["Cancelled", (b.data?.length ?? 0) - live.length],
-        [
-          "Revenue",
-          `₹${(p.data ?? []).reduce((s, x) => s + Number(x.amount), 0)}`,
-        ],
+        ["Lunch today", lunch.length],
+        ["Dinner today", dinner.length],
+        ["Cancelled", cancelled.length],
+        ["Revenue", `₹${pays.reduce((s, x) => s + Number(x.amount), 0)}`],
       ]);
+      setDetails({
+        Customers: customers.map((x) => ({
+          main: x.full_name,
+          sub: `${x.phone ?? ""} · ${x.email ?? ""}`,
+        })),
+        Tables: tables.map(table),
+        "Disabled tables": tables.filter((x) => !x.is_active).map(table),
+        Reservations: live.map(booking),
+        "Today's": now.map(booking),
+        "Lunch today": lunch.map(booking),
+        "Dinner today": dinner.map(booking),
+        Cancelled: cancelled.map(booking),
+        Revenue: pays.map((x) => ({
+          main: `₹${x.amount} · ${x.profiles?.full_name ?? "Unknown"}`,
+          sub: `${x.profiles?.phone ?? ""} · ${x.booking_id ? "table" : "food"} · UTR ${x.upi_reference ?? "-"}`,
+        })),
+      });
     });
   }, []);
+
+  const list = details[open] ?? [];
+
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {stats.map(([l, n]) => (
-        <div
-          key={l}
-          className="flex items-center justify-between rounded-2xl border border-white/10 p-5 backdrop-blur"
-          style={{
-            background:
-              "linear-gradient(135deg, rgba(41,37,36,0.92) 55%, rgba(234,88,12,0.35))",
-            boxShadow:
-              "inset 0 -2px 0 rgba(249,115,22,0.85), 0 8px 20px rgba(0,0,0,0.4)",
-          }}
-        >
-          <div>
-            <p className="text-3xl font-bold">{n}</p>
-            <p className="text-stone-200">{l}</p>
+    <>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {stats.map(([l, n]) => (
+          <button
+            key={l}
+            type="button"
+            onClick={() => setOpen(open === l ? "" : l)}
+            aria-pressed={open === l}
+            className={`flex items-center justify-between rounded-2xl border p-5 text-left backdrop-blur transition hover:scale-[1.02] ${
+              open === l ? "border-orange-400" : "border-white/10"
+            }`}
+            style={{
+              background:
+                "linear-gradient(135deg, rgba(41,37,36,0.92) 55%, rgba(234,88,12,0.35))",
+              boxShadow:
+                "inset 0 -2px 0 rgba(249,115,22,0.85), 0 8px 20px rgba(0,0,0,0.4)",
+            }}
+          >
+            <div>
+              <p className="text-3xl font-bold">{n}</p>
+              <p className="text-stone-200">{l}</p>
+            </div>
+            <span className="flex h-14 w-14 items-center justify-center rounded-full border border-orange-500/40 bg-black/40 text-2xl">
+              {icons[l]}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {open && (
+        <div className="mt-6 rounded-2xl border border-orange-500/40 bg-stone-900/80 p-4 backdrop-blur">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-xl font-bold text-orange-400">
+              {open} ({list.length})
+            </h2>
+            <button
+              type="button"
+              onClick={() => setOpen("")}
+              aria-label="Close details"
+              className="rounded-full border border-white/20 px-3 py-1"
+            >
+              ✕
+            </button>
           </div>
-          <span className="flex h-14 w-14 items-center justify-center rounded-full border border-orange-500/40 bg-black/40 text-2xl">
-            {icons[l]}
-          </span>
+          {!list.length && <p>Nothing to show.</p>}
+          {list.map((d, i) => (
+            <div key={i} className="card mb-2">
+              <p className="font-bold">{d.main}</p>
+              <p className="text-sm text-stone-300">{d.sub}</p>
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+      )}
+    </>
   );
 }
 
