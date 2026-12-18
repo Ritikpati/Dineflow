@@ -908,6 +908,7 @@ function Kitchen() {
   const today = dayOf(new Date().toISOString());
   const active = rows.filter(
     (o) =>
+      !!o.table_id &&
       !["served", "cancelled"].includes(o.order_status) &&
       (!date || dayOf(o.created_at) === date),
   );
@@ -1007,8 +1008,11 @@ function Orders() {
     run(supabase.from("food_orders").update(v).eq("id", id));
   return (
     <>
-      <p role="status">{msg || (!rows.length && "No orders.")}</p>
-      {[...rows].reverse().map((o) => (
+      <p role="status">{msg || (!rows.some((o) => !o.table_id) && "No orders.")}</p>
+      {[...rows]
+        .filter((o) => !o.table_id)
+        .reverse()
+        .map((o) => (
         <div key={o.id} className="card mb-2">
           <b>{o.order_reference}</b>: ₹{o.total_amount},{" "}
           {o.payment_method === "cod" ? "cash" : "UPI"}, {o.payment_status}

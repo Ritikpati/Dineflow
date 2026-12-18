@@ -3,6 +3,7 @@ import UpiPay from '../components/UpiPay'
 import { supabase } from '../services/supabase'
 
 type Food = { id: string; name: string; description: string | null; price: number; image_url: string | null; food_categories: { category_name: string } }
+type TableRow = { id: string; table_number: number }
 
 export default function Menu() {
   const [items, setItems] = useState<Food[]>([])
@@ -56,11 +57,45 @@ export default function Menu() {
     setPlaced({ ref: data as string, paid: true })
     setCart({})
   }
+
+  // ---- Order now (dine-in, sent to the kitchen with a table) ----
+  const [tables, setTables] = useState<TableRow[]>([])
+  const [orderNowItem, setOrderNowItem] = useState<Food | null>(null)
+  const [tableId, setTableId] = useState('')
+  const [qty, setQty] = useState(1)
+  const [nowMethod, setNowMethod] = useState<'' | 'upi' | 'cod'>('')
+  useEffect(() => {
+    supabase.from('restaurant_tables').select('id,table_number').eq('is_active', true).order('table_number')
+      .then(({ data }) => setTables((data as TableRow[]) ?? []))
+  }, [])
+  const openOrderNow = (item: Food) => { setOrderNowItem(item); setTableId(''); setQty(1); setNowMethod('') }
+  async function placeNow(kind: 'cod' | 'upi', utr?: string) {
+    if (!orderNowItem) return
+    const table = tables.find(t => t.id === tableId)
+    if (!table) return setStatus('Please select your table.')
+    const p_items = { [orderNowItem.id]: qty }
+    setBusy(true)
+    const { data, error } = kind === 'cod'
+      ? await supabase.rpc('place_cod_order', { p_items, p_address: `Dine-in at table ${table.table_number}` })
+      : await supabase.rpc('place_upi_order', { p_items, p_utr: utr })
+    if (error) {
+      setBusy(false)
+      return setStatus(error.code === '23505' ? 'That reference number was already used.' : error.message)
+    }
+    const { error: tableError } = await supabase.rpc('set_order_table', { p_ref: data, p_table: tableId })
+    setBusy(false)
+    setOrderNowItem(null)
+    if (tableError) return setStatus(`Order ${data} placed, but the table was not saved: ${tableError.message}`)
+    if (kind === 'upi') { setStatus(''); setPlaced({ ref: data as string, paid: true }) }
+    else setStatus(`Order ${data} sent to the kitchen for table ${table.table_number}. Pay cash at the table.`)
+  }
+
   const shown = items.filter(i => i.name.toLowerCase().includes(search.toLowerCase()) && (!category || i.food_categories.category_name === category))
   if (sort) shown.sort((a, b) => (sort === 'low' ? a.price - b.price : b.price - a.price))
   const inCart = items.filter(i => cart[i.id])
   const subtotal = inCart.reduce((s, i) => s + i.price * cart[i.id], 0)
   const tax = subtotal * 0.05
+  const nowTotal = orderNowItem ? orderNowItem.price * qty * 1.05 : 0
   return (
     <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-fixed bg-center p-4 lg:-mx-8 lg:px-8" style={{ backgroundImage: "linear-gradient(#0c0a09b3,#0c0a09d9), url('/menu-bg.jpg')" }}>
       <h1>Menu</h1>
@@ -83,7 +118,15 @@ export default function Menu() {
             <p className="text-sm text-stone-400">{i.food_categories.category_name}</p>
             <details><summary>Details</summary>{i.description}</details>
             <p className="my-1">₹{i.price}</p>
-            <button className="btn w-full" onClick={() => change(i.id, 1)}>Add to cart</button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => change(i.id, 1)}
+                className={cart[i.id] ? 'btn !bg-green-600' : 'btn'}
+              >
+                {cart[i.id] ? `✓ Added (${cart[i.id]})` : 'Add to cart'}
+              </button>
+              <button onClick={() => openOrderNow(i)} className="btn !bg-orange-800">Order now</button>
+            </div>
           </div>
         ))}
       </div>
@@ -113,6 +156,33 @@ export default function Menu() {
         ? <p role="status" className="card my-3 border-green-500 text-green-400">✅ Payment successful. Order {placed.ref} is confirmed.</p>
         : <p role="status" className="card my-3 text-orange-300">⏳ Order {placed.ref} received. Waiting for payment confirmation…</p>)}
       <p role="status" className="my-3 text-orange-300">{status}</p>
+
+      {orderNowItem && (
+        <div className="fixed inset-0 z-50 flex overflow-y-auto bg-black/70 p-4">
+          <div className="card m-auto w-full max-w-sm space-y-3">
+            <h2>Order {orderNowItem.name}</h2>
+            <div className="flex items-center gap-3">
+              <span className="mr-auto">₹{orderNowItem.price} each</span>
+              <button type="button" aria-label="Decrease" onClick={() => setQty(q => Math.max(1, q - 1))}>−</button>{qty}
+              <button type="button" aria-label="Increase" onClick={() => setQty(q => q + 1)}>+</button>
+            </div>
+            <select className="field" aria-label="Your table" value={tableId} onChange={e => setTableId(e.target.value)}>
+              <option value="">Select your table</option>
+              {tables.map(t => <option key={t.id} value={t.id}>Table {t.table_number}</option>)}
+            </select>
+            <p className="font-bold">Total ₹{nowTotal.toFixed(2)} (incl. 5% tax)</p>
+            {tableId && <>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" className={nowMethod === 'upi' ? 'btn' : 'card'} onClick={() => setNowMethod('upi')}>Pay now (QR)</button>
+                <button type="button" className={nowMethod === 'cod' ? 'btn' : 'card'} onClick={() => setNowMethod('cod')}>Pay cash at table</button>
+              </div>
+              {nowMethod === 'upi' && <UpiPay amount={nowTotal} busy={busy} onSubmit={utr => placeNow('upi', utr)} />}
+              {nowMethod === 'cod' && <button type="button" className="btn w-full" disabled={busy} onClick={() => placeNow('cod')}>Send to kitchen</button>}
+            </>}
+            <button type="button" className="underline" onClick={() => setOrderNowItem(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
