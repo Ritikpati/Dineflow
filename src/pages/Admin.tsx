@@ -359,6 +359,16 @@ function Overview() {
   const orders = data.orders.filter((x) => inDate(dayOf(x.created_at)));
   const pays = data.pays.filter((x) => inDate(dayOf(x.created_at)));
 
+  const sumOf = (r: Row[]) => r.reduce((t, x) => t + Number(x.amount), 0);
+  const thisMonth = today.slice(0, 7);
+  const thisYear = today.slice(0, 4);
+  const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const monthTotal = sumOf(data.pays.filter((x) => dayOf(x.created_at).startsWith(thisMonth)));
+  const yearTotal = sumOf(data.pays.filter((x) => dayOf(x.created_at).startsWith(thisYear)));
+  const monthly = monthNames
+    .slice(0, Number(thisMonth.slice(5, 7)))
+    .map((n, i) => [n, sumOf(data.pays.filter((x) => dayOf(x.created_at).startsWith(`${thisYear}-${String(i + 1).padStart(2, "0")}`)))] as [string, number]);
+
   const booking = (x: Row): Detail => ({
     date: x.booking_date,
     main: `Table ${x.restaurant_tables?.table_number ?? "-"} · ${x.profiles?.full_name ?? "Unknown"}`,
@@ -485,6 +495,29 @@ function Overview() {
               ✕
             </button>
           </div>
+          {open === "Revenue" && (
+            <div className="mb-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="card border-orange-500/40">
+                  <p className="text-sm text-stone-300">This month ({monthNames[Number(thisMonth.slice(5, 7)) - 1]} {thisYear})</p>
+                  <p className="text-3xl font-bold text-orange-400">₹{monthTotal}</p>
+                </div>
+                <div className="card border-orange-500/40">
+                  <p className="text-sm text-stone-300">This year ({thisYear})</p>
+                  <p className="text-3xl font-bold text-orange-400">₹{yearTotal}</p>
+                </div>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+                {monthly.map(([n, v]) => (
+                  <div key={n} className="card !p-2 text-center">
+                    <p className="text-sm text-stone-300">{n}</p>
+                    <p className="font-bold">₹{v}</p>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-2 text-sm text-stone-400">Month and year totals ignore the date filter above.</p>
+            </div>
+          )}
           {!list.length && <p>Nothing to show.</p>}
           {days.map((d) => (
             <div key={d || "all"} className="mb-3">

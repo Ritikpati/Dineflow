@@ -63,13 +63,12 @@ export default function Menu() {
   const [orderNowItem, setOrderNowItem] = useState<Food | null>(null)
   const [tableId, setTableId] = useState('')
   const [qty, setQty] = useState(1)
-  const [nowMethod, setNowMethod] = useState<'' | 'upi' | 'cod'>('')
   const [nowMsg, setNowMsg] = useState<{ ok: boolean; text: string } | null>(null)
   useEffect(() => {
     supabase.from('restaurant_tables').select('id,table_number').eq('is_active', true).order('table_number')
       .then(({ data }) => setTables((data as TableRow[]) ?? []))
   }, [])
-  const openOrderNow = (item: Food) => { setOrderNowItem(item); setTableId(''); setQty(1); setNowMethod(''); setNowMsg(null) }
+  const openOrderNow = (item: Food) => { setOrderNowItem(item); setTableId(''); setQty(1); setNowMsg(null) }
   async function placeNow(kind: 'cod' | 'upi', utr?: string) {
     if (!orderNowItem) return
     const table = tables.find(t => t.id === tableId)
@@ -179,12 +178,9 @@ export default function Menu() {
               {nowMsg && <p role="alert" className="text-red-400">{nowMsg.text}</p>}
               {tableId && <>
                 <button type="button" className="btn w-full" disabled={busy} onClick={() => placeNow('cod')}>
-                  {busy ? 'Placing order…' : 'Order now · pay cash at table'}
+                  {busy ? 'Placing order…' : 'Order now'}
                 </button>
-                <button type="button" className={nowMethod === 'upi' ? 'btn w-full' : 'card w-full'} onClick={() => setNowMethod(nowMethod === 'upi' ? '' : 'upi')}>
-                  Pay online instead (QR)
-                </button>
-                {nowMethod === 'upi' && <UpiPay amount={nowTotal} busy={busy} onSubmit={utr => placeNow('upi', utr)} />}
+                <p className="text-sm text-stone-300">You will pay cash at your table.</p>
               </>}
               <button type="button" className="underline" onClick={() => setOrderNowItem(null)}>Cancel</button>
             </>}
