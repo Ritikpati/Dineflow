@@ -5,8 +5,8 @@ import { supabase } from '../services/supabase'
 
 const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-// One start time per hour, counted from the opening time. The last start leaves a full hour before closing.
-const hourly = (from: string, to: string) => { const out: string[] = []; for (let m = mins(from); m + 60 <= mins(to); m += 60) out.push(hhmm(m)); return out }
+// One start time every 30 minutes, counted from the opening time. The last start leaves a full hour before closing.
+const halfHourly = (from: string, to: string) => { const out: string[] = []; for (let m = mins(from); m + 60 <= mins(to); m += 30) out.push(hhmm(m)); return out }
 const DEFAULT_HOURS = { lunch: ['12:30', '15:30'], dinner: ['19:30', '22:30'] }
 const time = (t: string) => new Date(`2000-01-01T${t}`).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 type Table = { id: string; table_number: number; seating_capacity: number; table_type: string; area: string }
@@ -87,7 +87,7 @@ export default function Book() {
             </div>
             <div className="mt-4 rounded-xl border border-stone-700 p-3">
               <p className="mb-2 font-semibold">Select your table(s)</p>
-              <p className="mb-2 text-xs text-stone-400">Tap more than one table if you need extra seats (up to 5). Times are one hour apart. A table is held for 1 hour (tables seating 8 or more: 1 hr 30 min).</p>
+              <p className="mb-2 text-xs text-stone-400">Tap more than one table if you need extra seats (up to 5). Times are every 30 minutes. A booking holds a table for 1 hour (tables seating 8 or more: 1 hr 30 min).</p>
               <div className="grid grid-cols-3 gap-4 rounded border-4 border-stone-600 p-3">
                 {all.filter(t => t.area === area).map(t => {
                   const [state, style] = look(t)
@@ -102,7 +102,7 @@ export default function Book() {
             <div className="mb-3 flex flex-wrap gap-1">
               {['Main Hall', 'Terrace', 'Bar Lounge'].map(a => <button key={a} className={pick(area === a)} onClick={() => setArea(a)}>{a}</button>)}
             </div>
-            {Object.entries({ Lunch: hourly(...(hours.lunch as [string, string])), Dinner: hourly(...(hours.dinner as [string, string])) }).map(([name, list]) => (
+            {Object.entries({ Lunch: halfHourly(...(hours.lunch as [string, string])), Dinner: halfHourly(...(hours.dinner as [string, string])) }).map(([name, list]) => (
               <div key={name} className="mb-3">
                 <p>{name}</p>
                 <div className="grid grid-cols-3 gap-2">
