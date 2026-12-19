@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { supabase } from '../services/supabase'
 import Logo from '../components/Logo'
-import { Icon } from './ui'
+import { Avatar, Icon } from './ui'
 import type { CustomerCtx, Profile } from './shared'
 import './customer.css'
 
@@ -75,7 +75,7 @@ export default function CustomerLayout({ userId }: { userId: string }) {
         </nav>
         <div className="mt-auto space-y-3">
           <div className="cd-glass flex items-center gap-3 !rounded-2xl p-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-amber-300 font-bold text-stone-950">{initials}</span>
+            <Avatar initials={initials} className="h-11 w-11 text-sm" />
             <div className="min-w-0"><p className="truncate font-semibold">{profile.full_name || first}</p><p className="truncate text-xs text-stone-400">{profile.email}</p></div>
           </div>
           <button onClick={logout} className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-stone-400 hover:bg-red-500/10 hover:text-red-300"><Icon name="logout" />Logout</button>
@@ -85,7 +85,7 @@ export default function CustomerLayout({ userId }: { userId: string }) {
       {/* Mobile top bar */}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/5 bg-stone-950/85 px-4 py-2 backdrop-blur lg:hidden">
         <Link to="/customer/dashboard"><Logo /></Link>
-        <Link to="/customer/profile" aria-label="Profile" className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-amber-300 text-sm font-bold text-stone-950">{initials}</Link>
+        <Link to="/customer/profile" aria-label="Profile" className="rounded-full ring-2 ring-orange-400/60"><Avatar initials={initials} className="h-10 w-10 text-sm" /></Link>
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 lg:px-10 lg:pb-14 lg:pt-10">

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import { supabase } from '../services/supabase'
-import { Icon, PageHead, rise } from './ui'
+import { Avatar, Icon, PageHead, rise } from './ui'
 import { IST, type CustomerCtx } from './shared'
 
 export default function CustomerProfile() {
@@ -39,7 +39,7 @@ export default function CustomerProfile() {
       <PageHead title="Profile" sub="Manage your personal details." />
       <div className="grid gap-5 lg:grid-cols-3">
         <section className="cd-rise cd-glass flex flex-col items-center p-6 text-center lg:col-span-1" style={rise(1)}>
-          <span className="cd-serif flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-amber-300 text-4xl font-bold text-stone-950 shadow-xl shadow-orange-500/20">{initials}</span>
+          <Avatar initials={initials} className="cd-serif h-28 w-28 text-4xl shadow-xl shadow-orange-500/20 ring-4 ring-orange-400/60" />
           <p className="cd-serif mt-4 text-2xl font-bold">{profile.full_name || 'Guest'}</p>
           <p className="break-all text-sm text-stone-400">{profile.email}</p>
           <p className="mt-3 rounded-full bg-white/5 px-3 py-1 text-xs text-stone-400">Member since {since}</p>

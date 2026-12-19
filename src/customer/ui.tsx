@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ORDER_STEPS, type Tone } from './shared'
 
@@ -25,6 +25,14 @@ export function Icon({ name, className = 'h-5 w-5' }: { name: keyof typeof PATHS
       <path d={PATHS[name]} />
     </svg>
   )
+}
+
+/** Round profile photo (public/profile.jpg). Falls back to the customer's initials if the picture is missing. */
+export function Avatar({ initials, className = 'h-11 w-11 text-sm' }: { initials: string; className?: string }) {
+  const [missing, setMissing] = useState(false)
+  return missing
+    ? <span className={`${className} flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-amber-300 font-bold text-stone-950`}>{initials}</span>
+    : <img src="/profile.jpg" alt="Profile photo" onError={() => setMissing(true)} className={`${className} shrink-0 rounded-full bg-white object-cover object-top`} />
 }
 
 const TONES: Record<Tone, string> = {

@@ -1,5 +1,5 @@
 import { Link, useOutletContext } from 'react-router-dom'
-import { Badge, Icon, LiveDot, OrderTracker, Skeletons, rise } from './ui'
+import { Avatar, Badge, Icon, LiveDot, OrderTracker, Skeletons, rise } from './ui'
 import { useOrderHours } from '../services/orderHours'
 import {
   BOOKING_LABEL, fmtDate, fmtStamp, fmtTime, greeting, isActiveOrder, isUpcoming, money, orderKind, payInfo, startsAt,
@@ -35,10 +35,15 @@ export default function CustomerDashboard() {
       {/* Welcome */}
       <section className="cd-rise relative overflow-hidden rounded-3xl border border-white/10 bg-stone-900 bg-cover bg-center"
         style={{ backgroundImage: "linear-gradient(100deg, #0c0a09f2 25%, #0c0a0999 70%, #0c0a0966), url('/hero.jpg')" }}>
-        <div className="p-6 sm:p-10">
-          <p className="text-xs uppercase tracking-[.25em] text-orange-300">{greeting()}</p>
-          <h1 className="cd-h1 mt-2">Welcome back, <span className="text-orange-400">{first}</span></h1>
-          <p className="mt-3 max-w-lg text-stone-300">Your table is waiting and the kitchen is ready. What would you like to do today?</p>
+        <div className="flex items-center justify-between gap-5 p-6 sm:p-10">
+          <div className="min-w-0">
+            <p className="text-xs uppercase tracking-[.25em] text-orange-300">{greeting()}</p>
+            <h1 className="cd-h1 mt-2">Welcome back, <span className="text-orange-400">{first}</span></h1>
+            <p className="mt-3 max-w-lg text-stone-300">Your table is waiting and the kitchen is ready. What would you like to do today?</p>
+          </div>
+          <Link to="/customer/profile" aria-label="Open your profile" className="shrink-0 rounded-full transition hover:scale-105">
+            <Avatar initials={first[0]?.toUpperCase() ?? '?'} className="h-20 w-20 text-2xl shadow-2xl shadow-black/60 ring-4 ring-orange-400/70 sm:h-36 sm:w-36 sm:text-5xl" />
+          </Link>
         </div>
       </section>
 
