@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import UpiPay from '../components/UpiPay'
 import { supabase } from '../services/supabase'
 import { useOrderHours } from '../services/orderHours'
@@ -98,6 +99,7 @@ export default function Menu() {
   const nowTotal = orderNowItem ? orderNowItem.price * qty * 1.05 : 0
   return (
     <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-fixed bg-center p-4 lg:-mx-8 lg:px-8" style={{ backgroundImage: "linear-gradient(#0c0a09b3,#0c0a09d9), url('/menu-bg.jpg')" }}>
+      <Link to="/customer/dashboard" className="mb-3 inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold text-amber-100 hover:border-orange-400/70 hover:bg-orange-500/10">← Back to Dashboard</Link>
       <h1>Menu</h1>
       {!hours.open && <p role="status" className="card my-3 border-amber-500 text-amber-300">🕒 {hours.message} You can still browse the menu.</p>}
       <div className="my-4 grid gap-2 sm:grid-cols-3">

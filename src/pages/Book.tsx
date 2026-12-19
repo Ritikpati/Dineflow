@@ -66,7 +66,7 @@ export default function Book() {
   return (
     <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-center p-4 lg:-mx-8" style={{ backgroundImage: "url('/book-bg.jpg')" }}>
       <div className="mx-auto max-w-4xl rounded-2xl bg-stone-900/90 p-4 backdrop-blur">
-        <p className="text-stone-400">Customer Dashboard</p>
+        <Link to="/customer/dashboard" className="mb-3 inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold text-amber-100 hover:border-orange-400/70 hover:bg-orange-500/10">← Back to Dashboard</Link>
         <h1>Book a table</h1>
         <p className="mb-4 text-stone-400">Choose your preferred date, guests and table below</p>
         <div className="grid gap-4 md:grid-cols-2">
