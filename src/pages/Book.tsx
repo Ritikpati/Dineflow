@@ -3,7 +3,11 @@ import { Link } from 'react-router-dom'
 import UpiPay from '../components/UpiPay'
 import { supabase } from '../services/supabase'
 
-const slots = { Lunch: ['12:30', '13:00', '13:30', '14:00', '14:30', '15:00'], Dinner: ['19:30', '20:00', '20:30', '21:00', '21:30', '22:00'] }
+const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+// One start time per hour, counted from the opening time. The last start leaves a full hour before closing.
+const hourly = (from: string, to: string) => { const out: string[] = []; for (let m = mins(from); m + 60 <= mins(to); m += 60) out.push(hhmm(m)); return out }
+const DEFAULT_HOURS = { lunch: ['10:30', '18:00'], dinner: ['19:30', '22:30'] }
 const time = (t: string) => new Date(`2000-01-01T${t}`).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 type Table = { id: string; table_number: number; seating_capacity: number; table_type: string; area: string }
 
@@ -18,6 +22,7 @@ export default function Book() {
   const [busy, setBusy] = useState(false)
   const [round, setRound] = useState(0)
   const [area, setArea] = useState('Main Hall')
+  const [hours, setHours] = useState(DEFAULT_HOURS)
   const [all, setAll] = useState<Table[]>([])
   const [placed, setPlaced] = useState<{ ref: string; paid: boolean } | null>(null)
   useEffect(() => {
@@ -32,6 +37,11 @@ export default function Book() {
     const timer = setInterval(check, 10000)
     return () => { clearInterval(timer); supabase.removeChannel(ch) }
   }, [placed])
+  useEffect(() => {
+    supabase.from('restaurant_settings').select('lunch_start,lunch_end,dinner_start,dinner_end').limit(1).maybeSingle().then(({ data }) => {
+      if (data) setHours({ lunch: [data.lunch_start.slice(0, 5), data.lunch_end.slice(0, 5)], dinner: [data.dinner_start.slice(0, 5), data.dinner_end.slice(0, 5)] })
+    })
+  }, [])
   useEffect(() => {
     supabase.from('restaurant_tables').select('*').eq('is_active', true).order('table_number').then(({ data }) => setAll(data ?? []))
   }, [])
@@ -77,11 +87,11 @@ export default function Book() {
             </div>
             <div className="mt-4 rounded-xl border border-stone-700 p-3">
               <p className="mb-2 font-semibold">Select your table(s)</p>
-              <p className="mb-2 text-xs text-stone-400">Tap more than one table if you need extra seats (up to 5). Tables seating 8 or more are held for 1 hr 30 min; others for 30 min.</p>
+              <p className="mb-2 text-xs text-stone-400">Tap more than one table if you need extra seats (up to 5). Times are one hour apart. A table is held for 1 hour (tables seating 8 or more: 1 hr 30 min).</p>
               <div className="grid grid-cols-3 gap-4 rounded border-4 border-stone-600 p-3">
                 {all.filter(t => t.area === area).map(t => {
                   const [state, style] = look(t)
-                  return <button key={t.id} disabled={state !== 'Available' && state !== 'Selected'} onClick={() => setPicked(ps => ps.some(p => p.id === t.id) ? ps.filter(p => p.id !== t.id) : ps.length < 5 ? [...ps, t] : ps)} className={`rounded-lg border-y-8 border-x-2 p-1 text-xs ${style}`}><b className="block text-sm">Table {t.table_number}</b>({t.seating_capacity}-seater{t.seating_capacity >= 8 ? ', 1h30' : ''})<br />{state}</button>
+                  return <button key={t.id} disabled={state !== 'Available' && state !== 'Selected'} onClick={() => setPicked(ps => ps.some(p => p.id === t.id) ? ps.filter(p => p.id !== t.id) : ps.length < 5 ? [...ps, t] : ps)} className={`rounded-lg border-y-8 border-x-2 p-1 text-xs ${style}`}><b className="block text-sm">Table {t.table_number}</b>({t.seating_capacity}-seater{t.seating_capacity >= 8 ? ', 1h30' : ', 1h'})<br />{state}</button>
                 })}
               </div>
               <p className="mt-2 text-center text-sm">🟩 Available 🟧 Selected ⬜ Reserved</p>
@@ -92,7 +102,7 @@ export default function Book() {
             <div className="mb-3 flex flex-wrap gap-1">
               {['Main Hall', 'Terrace', 'Bar Lounge'].map(a => <button key={a} className={pick(area === a)} onClick={() => setArea(a)}>{a}</button>)}
             </div>
-            {Object.entries(slots).map(([name, list]) => (
+            {Object.entries({ Lunch: hourly(...(hours.lunch as [string, string])), Dinner: hourly(...(hours.dinner as [string, string])) }).map(([name, list]) => (
               <div key={name} className="mb-3">
                 <p>{name}</p>
                 <div className="grid grid-cols-3 gap-2">
