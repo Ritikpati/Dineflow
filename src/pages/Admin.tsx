@@ -218,6 +218,8 @@ export default function Admin() {
             ["Payments", "💳"],
             ["Orders", "🧾"],
             ["Kitchen", "👨‍🍳"],
+            ["Floor", "🗺️"],
+            ["Tracking", "📡"],
             ["Add", "➕"],
             ["Bookings", "📅"],
             ["Customers", "👥"],
@@ -249,6 +251,10 @@ export default function Admin() {
             <Orders />
           ) : tab === "Kitchen" ? (
             <Kitchen />
+          ) : tab === "Floor" ? (
+            <Floor />
+          ) : tab === "Tracking" ? (
+            <Tracking />
           ) : tab === "Add" ? (
             <AddMenu />
           ) : tab === "Bookings" ? (
@@ -816,22 +822,72 @@ function Tables() {
 }
 
 function Bookings() {
-  const { rows, msg } = useRows(
+  const { rows, msg, run } = useRows(
     "table_bookings",
     "*, profiles(full_name,email,phone), restaurant_tables(table_number)",
     "booking_date",
   );
+  const today = dayOf(new Date().toISOString());
+  const [scope, setScope] = useState<"today" | "upcoming" | "past" | "all">(
+    "today",
+  );
   const [date, setDate] = useState("");
   const [status, setStatus] = useState("");
   const [session, setSession] = useState("");
-  const shown = rows.filter(
-    (b) =>
-      (!date || b.booking_date === date) &&
-      (!status || b.booking_status === status) &&
-      (!session || b.session_type === session),
-  );
+  const inScope = (b: Row, sc: string) =>
+    sc === "all" ||
+    (sc === "today"
+      ? b.booking_date === today
+      : sc === "upcoming"
+        ? b.booking_date > today
+        : b.booking_date < today);
+  const count = (sc: string) => rows.filter((b) => inScope(b, sc)).length;
+  const shown = rows
+    .filter(
+      (b) =>
+        inScope(b, scope) &&
+        (!date || b.booking_date === date) &&
+        (!status || b.booking_status === status) &&
+        (!session || b.session_type === session),
+    )
+    .sort((x, y) =>
+      scope === "past"
+        ? `${y.booking_date}${y.start_time}`.localeCompare(`${x.booking_date}${x.start_time}`)
+        : `${x.booking_date}${x.start_time}`.localeCompare(`${y.booking_date}${y.start_time}`),
+    );
+  const groups = shown.reduce<Record<string, Row[]>>((g, b) => {
+    (g[b.booking_date] ||= []).push(b);
+    return g;
+  }, {});
+  const days = Object.keys(groups);
+  const chip: Record<string, string> = {
+    confirmed: "bg-green-600 text-white",
+    completed: "bg-blue-600 text-white",
+    pending: "bg-yellow-500 text-black",
+    cancelled: "bg-red-600 text-white",
+    expired: "bg-stone-600 text-white",
+  };
   return (
     <>
+      <div className="mb-3 flex flex-wrap gap-2">
+        {(
+          [
+            ["today", "📍 Today"],
+            ["upcoming", "⏭️ Upcoming"],
+            ["past", "🕘 Past"],
+            ["all", "All"],
+          ] as const
+        ).map(([k, l]) => (
+          <button
+            key={k}
+            type="button"
+            className={scope === k ? "btn" : "card"}
+            onClick={() => setScope(k)}
+          >
+            {l} ({count(k)})
+          </button>
+        ))}
+      </div>
       <div className="mb-3 grid gap-2 sm:grid-cols-3">
         <input
           type="date"
@@ -862,17 +918,49 @@ function Bookings() {
           )}
         </select>
       </div>
-      <p>{msg || (!shown.length && "No bookings.")}</p>
-      {shown.map((b) => (
-        <div key={b.id} className="card mb-2">
-          <b>{b.booking_reference}</b>: Table {b.restaurant_tables.table_number}
-          , {b.booking_date} {b.start_time.slice(0, 5)}, {b.guest_count} guests
-          <p>
-            {b.profiles.full_name}, {b.profiles.phone}, {b.profiles.email}
+      <p role="status">{msg || (!shown.length && "No reservations here.")}</p>
+      {days.map((d) => (
+        <div key={d} className="mb-4">
+          <p className="mb-2 text-lg font-bold text-orange-300">
+            {d === today ? `Today (${d})` : d} · {groups[d].length}
           </p>
-          <p>
-            {b.booking_status}, {b.payment_status}, ₹{b.amount_paid}
-          </p>
+          {groups[d].map((b) => (
+            <div key={b.id} className="card mb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <b>{b.booking_reference}</b>: Table{" "}
+                  {b.restaurant_tables?.table_number}, {b.start_time?.slice(0, 5)}{" "}
+                  · {b.session_type} · {b.guest_count} guests
+                </span>
+                <span
+                  className={`rounded-full px-3 py-1 text-sm font-bold ${chip[b.booking_status] ?? "bg-stone-600"}`}
+                >
+                  {b.booking_status}
+                </span>
+              </div>
+              <p>
+                {b.profiles?.full_name}, {b.profiles?.phone}, {b.profiles?.email}
+              </p>
+              <p className="text-sm text-stone-300">
+                {b.payment_status}, ₹{b.amount_paid}
+              </p>
+              {b.booking_status === "confirmed" && (
+                <button
+                  className="btn mt-2"
+                  onClick={() =>
+                    run(
+                      supabase
+                        .from("table_bookings")
+                        .update({ booking_status: "completed" })
+                        .eq("id", b.id),
+                    )
+                  }
+                >
+                  ✅ Mark completed (guest seated)
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       ))}
     </>
@@ -1338,6 +1426,13 @@ function Kitchen() {
                 <p className="text-sm text-stone-300">
                   {o.profiles?.full_name}, {o.profiles?.phone}
                 </p>
+                <button
+                  type="button"
+                  className="mt-2 w-full text-sm underline"
+                  onClick={() => printKot(o)}
+                >
+                  🖨️ Print KOT
+                </button>
                 {view === "active" && next[o.order_status] && (
                   <button
                     className="btn mt-3 w-full"
@@ -1351,6 +1446,269 @@ function Kitchen() {
           </div>
         </div>
       ))}
+    </>
+  );
+}
+
+function printKot(o: Row) {
+  const w = window.open("", "_blank", "width=380,height=600");
+  if (!w) {
+    alert("Allow pop-ups to print the KOT.");
+    return;
+  }
+  const map: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+  const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => map[c]);
+  const when = new Date(o.created_at).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const place = o.restaurant_tables?.table_number
+    ? `TABLE ${o.restaurant_tables.table_number}`
+    : "DELIVERY";
+  const lines = (o.food_order_items ?? [])
+    .map(
+      (i: Row) =>
+        `<tr><td class="q">${esc(i.quantity)} x</td><td>${esc(i.food_name)}</td></tr>`,
+    )
+    .join("");
+  w.document.write(
+    `<!doctype html><html><head><title>KOT ${esc(o.order_reference)}</title><style>body{font-family:monospace;width:300px;margin:8px auto;color:#000}h1{font-size:18px;text-align:center;margin:4px 0}h2{font-size:26px;text-align:center;margin:8px 0;border:2px solid #000;padding:6px}table{width:100%;font-size:18px}.q{width:60px;font-weight:bold}hr{border:0;border-top:1px dashed #000}p{margin:2px 0;font-size:13px}</style></head><body><h1>KITCHEN ORDER TICKET</h1><hr><p>KOT: ${esc(o.order_reference)}</p><p>${esc(when)}</p><h2>${esc(place)}</h2><hr><table>${lines}</table><hr><p>${esc(o.profiles?.full_name)} ${esc(o.profiles?.phone)}</p></body></html>`,
+  );
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 250);
+}
+
+function Floor() {
+  const tables = useRows("restaurant_tables", "*", "table_number");
+  const bookings = useRows(
+    "table_bookings",
+    "*, profiles(full_name,phone)",
+    "start_time",
+  );
+  const orders = useRows(
+    "food_orders",
+    "*, profiles(full_name,phone), food_order_items(food_name,quantity)",
+    "created_at",
+  );
+  const [pick, setPick] = useState("");
+  useEffect(() => {
+    const t = setInterval(() => {
+      tables.load();
+      bookings.load();
+      orders.load();
+    }, 15000);
+    return () => clearInterval(t);
+  }, []);
+  const today = dayOf(new Date().toISOString());
+  const todays = bookings.rows.filter(
+    (b) => b.booking_date === today && b.booking_status === "confirmed",
+  );
+  const active = orders.rows.filter(
+    (o) => o.table_id && !["served", "cancelled"].includes(o.order_status),
+  );
+  const state = (t: Row) =>
+    !t.is_active
+      ? "off"
+      : active.some((o) => o.table_id === t.id)
+        ? "busy"
+        : todays.some((b) => b.table_id === t.id)
+          ? "reserved"
+          : "free";
+  const look: Record<string, string> = {
+    free: "border-green-500/60 bg-green-900/30",
+    reserved: "border-yellow-400/70 bg-yellow-900/30",
+    busy: "border-red-500/70 bg-red-900/30",
+    off: "border-stone-600 bg-stone-800/60 opacity-60",
+  };
+  const label: Record<string, string> = {
+    free: "🟢 Free",
+    reserved: "🟡 Reserved today",
+    busy: "🔴 Occupied",
+    off: "⚫ Disabled",
+  };
+  const areas = [...new Set(tables.rows.map((t) => t.area || "Main Hall"))];
+  const count = (k: string) => tables.rows.filter((t) => state(t) === k).length;
+  const sel = tables.rows.find((t) => t.id === pick);
+  return (
+    <>
+      <p role="status">{tables.msg || bookings.msg || orders.msg}</p>
+      <div className="mb-4 flex flex-wrap gap-3 text-sm">
+        {Object.keys(label).map((k) => (
+          <span key={k} className="rounded-full bg-black/40 px-3 py-1">
+            {label[k]} · {count(k)}
+          </span>
+        ))}
+      </div>
+      {areas.map((area) => (
+        <div key={area} className="mb-5">
+          <p className="mb-2 text-lg font-bold text-orange-300">{area}</p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+            {tables.rows
+              .filter((t) => (t.area || "Main Hall") === area)
+              .map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setPick(pick === t.id ? "" : t.id)}
+                  className={`rounded-2xl border-2 p-3 text-center transition hover:-translate-y-1 ${look[state(t)]} ${pick === t.id ? "ring-2 ring-orange-400" : ""}`}
+                >
+                  <p className="text-2xl font-bold">🪑 {t.table_number}</p>
+                  <p className="text-sm">{t.seating_capacity} seats</p>
+                  <p className="text-xs">{label[state(t)]}</p>
+                </button>
+              ))}
+          </div>
+        </div>
+      ))}
+      {sel && (
+        <div className="card border-orange-500/40">
+          <h2 className="!mt-0">
+            Table {sel.table_number} · {sel.seating_capacity} seats ·{" "}
+            {sel.table_type}
+          </h2>
+          <p className="mb-2">{label[state(sel)]}</p>
+          {active
+            .filter((o) => o.table_id === sel.id)
+            .map((o) => (
+              <div key={o.id} className="mb-2 rounded-lg bg-black/30 p-3">
+                <b>{o.order_reference}</b> · {o.order_status}
+                <p>
+                  {o.food_order_items
+                    .map((i: Row) => `${i.quantity} × ${i.food_name}`)
+                    .join(", ")}
+                </p>
+                <p className="text-sm text-stone-300">
+                  {o.profiles?.full_name}, {o.profiles?.phone}
+                </p>
+              </div>
+            ))}
+          {todays
+            .filter((b) => b.table_id === sel.id)
+            .map((b) => (
+              <div key={b.id} className="mb-2 rounded-lg bg-black/30 p-3">
+                📅 {b.start_time?.slice(0, 5)} · {b.session_type} ·{" "}
+                {b.guest_count} guests
+                <p className="text-sm text-stone-300">
+                  {b.profiles?.full_name}, {b.profiles?.phone}
+                </p>
+              </div>
+            ))}
+          {state(sel) === "free" && <p>No active order or booking today.</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Tracking() {
+  const { rows, msg, run, load } = useRows(
+    "food_orders",
+    "*, profiles(full_name,phone), restaurant_tables(table_number), food_order_items(food_name,quantity)",
+    "created_at",
+  );
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => {
+      load();
+      setNow(Date.now());
+    }, 10000);
+    return () => clearInterval(t);
+  }, []);
+  const set = (id: string, v: Row) =>
+    run(supabase.from("food_orders").update(v).eq("id", id));
+  const cols: [string, string, string, string][] = [
+    ["pending", "🕒 New", "confirmed", "Accept"],
+    ["confirmed", "✅ Accepted", "preparing", "Start cooking"],
+    ["preparing", "👨‍🍳 Preparing", "ready", "Mark ready"],
+    ["ready", "🍽️ Ready", "served", "Mark served"],
+  ];
+  const mins = (iso: string) =>
+    Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
+  return (
+    <>
+      <p role="status">{msg}</p>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        {cols.map(([st, title, nextSt, btn]) => {
+          const list = rows.filter((o) => o.order_status === st);
+          return (
+            <div key={st} className="rounded-2xl bg-black/30 p-3">
+              <p className="mb-2 font-bold">
+                {title} <span className="text-orange-300">({list.length})</span>
+              </p>
+              {!list.length && (
+                <p className="text-sm text-stone-400">Nothing here.</p>
+              )}
+              {list.map((o) => {
+                const m = mins(o.created_at);
+                const late = (st === "pending" || st === "preparing") && m > 20;
+                const cashDue =
+                  o.payment_method === "cod" && o.payment_status !== "paid";
+                return (
+                  <div
+                    key={o.id}
+                    className={`card mb-2 !p-3 text-sm ${late ? "!border-red-500" : ""}`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <b className="text-orange-400">
+                        {o.restaurant_tables?.table_number
+                          ? `Table ${o.restaurant_tables.table_number}`
+                          : "Delivery"}
+                      </b>
+                      <span className={late ? "font-bold text-red-400" : "text-stone-300"}>
+                        {late ? "⚠️ " : "⏱️ "}
+                        {m} min
+                      </span>
+                    </div>
+                    <p className="text-xs text-stone-400">{o.order_reference}</p>
+                    <p className="my-1">
+                      {o.food_order_items
+                        .map((i: Row) => `${i.quantity} × ${i.food_name}`)
+                        .join(", ")}
+                    </p>
+                    <p className="text-xs text-stone-300">
+                      {o.profiles?.full_name}, {o.profiles?.phone}
+                    </p>
+                    {st === "ready" && cashDue ? (
+                      <button
+                        className="btn mt-2 w-full !bg-green-600"
+                        onClick={() => set(o.id, { payment_status: "paid" })}
+                      >
+                        💵 Cash received
+                      </button>
+                    ) : (
+                      <button
+                        className="btn mt-2 w-full"
+                        onClick={() => set(o.id, { order_status: nextSt })}
+                      >
+                        {btn}
+                      </button>
+                    )}
+                    <div className="mt-2 flex justify-between text-xs">
+                      <button type="button" className="underline" onClick={() => printKot(o)}>
+                        🖨️ KOT
+                      </button>
+                      <button
+                        type="button"
+                        className="underline"
+                        onClick={() =>
+                          confirm(`Cancel ${o.order_reference}?`) &&
+                          set(o.id, { order_status: "cancelled" })
+                        }
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
     </>
   );
 }
@@ -1398,6 +1756,13 @@ function Orders() {
               {o.profiles.full_name}, {o.profiles.phone} {o.delivery_address}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                className="text-sm underline"
+                onClick={() => printKot(o)}
+              >
+                🖨️ Print KOT
+              </button>
               {open &&
                 (o.order_status === "ready" && cashDue ? (
                   <button
