@@ -77,16 +77,9 @@ export default function Menu() {
     const p_items = { [orderNowItem.id]: qty }
     setNowMsg(null)
     setBusy(true)
-    const { data, error } = kind === 'cod'
-      ? await supabase.rpc('place_cod_order', { p_items, p_address: `Dine-in at table ${table.table_number}` })
-      : await supabase.rpc('place_upi_order', { p_items, p_utr: utr })
-    if (error) {
-      setBusy(false)
-      return setNowMsg({ ok: false, text: error.code === '23505' ? 'That reference number was already used.' : error.message })
-    }
-    const { error: tableError } = await supabase.rpc('set_order_table', { p_ref: data, p_table: tableId })
+    const { data, error } = await supabase.rpc('place_table_order', { p_items, p_table: tableId, p_utr: kind === 'upi' ? utr : null })
     setBusy(false)
-    if (tableError) return setNowMsg({ ok: false, text: `Order ${data} was placed, but the table was not saved: ${tableError.message}` })
+    if (error) return setNowMsg({ ok: false, text: error.code === '23505' ? 'That reference number was already used.' : error.message })
     if (kind === 'upi') setPlaced({ ref: data as string, paid: true })
     setNowMsg({ ok: true, text: `✅ Order ${data} placed successfully for table ${table.table_number}. ${kind === 'cod' ? 'The kitchen has it. Pay cash at the table.' : 'Payment received.'}` })
   }

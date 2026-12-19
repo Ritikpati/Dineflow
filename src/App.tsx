@@ -14,6 +14,7 @@ import { Login, Register, Reset } from './pages/Auth'
 export default function App() {
   const [session, setSession] = useState<Session | null>()
   const go = useNavigate()
+  const { pathname } = useLocation()
   const bare = ['/login', '/register', '/reset'].includes(useLocation().pathname)
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
@@ -34,6 +35,7 @@ export default function App() {
         </> : <><Link to="/">Home</Link><Link to="/login">Login</Link><Link to="/register">Register</Link></>}
       </nav>}
       <main className={bare ? '' : 'w-full p-4 lg:px-8'}>
+        <div key={pathname} className="page-enter">
         <Routes>
           <Route path="/" element={<Home loggedIn={!!session} />} />
           <Route path="/menu" element={session ? <Menu /> : <Navigate to="/login" />} />
@@ -47,6 +49,7 @@ export default function App() {
           <Route path="/admin" element={<Admin />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
+        </div>
       </main>
     </>
   )
