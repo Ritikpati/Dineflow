@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import UpiPay from '../components/UpiPay'
 import { supabase } from '../services/supabase'
+import { useOrderHours } from '../services/orderHours'
 
 type Food = { id: string; name: string; description: string | null; price: number; image_url: string | null; food_categories: { category_name: string } }
 type TableRow = { id: string; table_number: number }
 
 export default function Menu() {
+  const hours = useOrderHours()
   const [items, setItems] = useState<Food[]>([])
   const [note, setNote] = useState('Loading menu…')
   const [search, setSearch] = useState('')
@@ -40,6 +42,7 @@ export default function Menu() {
   const [method, setMethod] = useState<'' | 'upi' | 'cod'>('')
   const [address, setAddress] = useState('')
   async function cash() {
+    if (!hours.open) return setStatus(hours.message)
     setBusy(true)
     const { data, error } = await supabase.rpc('place_cod_order', { p_items: cart, p_address: address })
     setBusy(false)
@@ -49,6 +52,7 @@ export default function Menu() {
     setCart({})
   }
   async function send(utr: string) {
+    if (!hours.open) return setStatus(hours.message)
     setBusy(true)
     const { data, error } = await supabase.rpc('place_upi_order', { p_items: cart, p_utr: utr })
     setBusy(false)
@@ -72,6 +76,7 @@ export default function Menu() {
   const openOrderNow = (item: Food) => { setOrderNowItem(item); setTableId(''); setQty(1); setNowMethod(''); setNowMsg(null) }
   async function placeNow(kind: 'cod' | 'upi', utr?: string) {
     if (!orderNowItem) return
+    if (!hours.open) return setNowMsg({ ok: false, text: hours.message })
     const table = tables.find(t => t.id === tableId)
     if (!table) return setNowMsg({ ok: false, text: 'Please select your table.' })
     const p_items = { [orderNowItem.id]: qty }
@@ -93,6 +98,7 @@ export default function Menu() {
   return (
     <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-fixed bg-center p-4 lg:-mx-8 lg:px-8" style={{ backgroundImage: "linear-gradient(#0c0a09b3,#0c0a09d9), url('/menu-bg.jpg')" }}>
       <h1>Menu</h1>
+      {!hours.open && <p role="status" className="card my-3 border-amber-500 text-amber-300">🕒 {hours.message} You can still browse the menu.</p>}
       <div className="my-4 grid gap-2 sm:grid-cols-3">
         <input className="field" placeholder="Search dishes" value={search} onChange={e => setSearch(e.target.value)} />
         <select className="field" value={category} onChange={e => setCategory(e.target.value)}>
@@ -118,11 +124,12 @@ export default function Menu() {
             <div className="mt-auto grid grid-cols-2 gap-2">
               <button
                 onClick={() => change(i.id, 1)}
+                disabled={!hours.open}
                 className={cart[i.id] ? 'btn !bg-green-600' : 'btn'}
               >
                 {cart[i.id] ? `✓ Added (${cart[i.id]})` : 'Add to cart'}
               </button>
-              <button onClick={() => openOrderNow(i)} className="btn !bg-orange-800">Order now</button>
+              <button onClick={() => openOrderNow(i)} disabled={!hours.open} className="btn !bg-orange-800">Order now</button>
             </div>
           </div>
         ))}
@@ -140,11 +147,11 @@ export default function Menu() {
         <p>Subtotal ₹{subtotal.toFixed(2)}, estimated tax (5%) ₹{tax.toFixed(2)}</p>
         <p className="font-bold">Total ₹{(subtotal + tax).toFixed(2)}</p>
         <div className="my-3 grid max-w-md grid-cols-2 gap-2">
-          <button className={method === 'upi' ? 'btn' : 'card'} onClick={() => setMethod('upi')}>Pay now (QR)</button>
-          <button className={method === 'cod' ? 'btn' : 'card'} onClick={() => setMethod('cod')}>Cash on delivery</button>
+          <button disabled={!hours.open} className={method === 'upi' ? 'btn' : 'card'} onClick={() => setMethod('upi')}>Pay now (QR)</button>
+          <button disabled={!hours.open} className={method === 'cod' ? 'btn' : 'card'} onClick={() => setMethod('cod')}>Cash on delivery</button>
         </div>
-        {method === 'upi' && <UpiPay amount={subtotal + tax} busy={busy} onSubmit={send} />}
-        {method === 'cod' && <div className="max-w-md space-y-2">
+        {hours.open && method === 'upi' && <UpiPay amount={subtotal + tax} busy={busy} onSubmit={send} />}
+        {hours.open && method === 'cod' && <div className="max-w-md space-y-2">
           <textarea className="field" rows={3} placeholder="Full delivery address" aria-label="Delivery address" value={address} onChange={e => setAddress(e.target.value)} />
           <button className="btn" disabled={busy || address.trim().length < 10} onClick={cash}>Place order, pay ₹{(subtotal + tax).toFixed(2)} in cash</button>
         </div>}
@@ -173,7 +180,7 @@ export default function Menu() {
               </select>
               <p className="font-bold">Total ₹{nowTotal.toFixed(2)} (incl. 5% tax)</p>
               {nowMsg && <p role="alert" className="text-red-400">{nowMsg.text}</p>}
-              {tableId && <>
+              {tableId && hours.open && <>
                 <button type="button" className="btn w-full" disabled={busy} onClick={() => placeNow('cod')}>
                   {busy ? 'Placing order…' : 'Order now · pay cash at table'}
                 </button>

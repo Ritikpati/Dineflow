@@ -1,5 +1,6 @@
 import { Link, useOutletContext } from 'react-router-dom'
 import { Badge, Icon, LiveDot, OrderTracker, Skeletons, rise } from './ui'
+import { useOrderHours } from '../services/orderHours'
 import {
   BOOKING_LABEL, fmtDate, fmtStamp, fmtTime, greeting, isActiveOrder, isUpcoming, money, orderKind, payInfo, startsAt,
   useBookings, useOrders, type CustomerCtx,
@@ -15,6 +16,7 @@ export default function CustomerDashboard() {
   const orders = useOrders(userId)
   const bookings = useBookings(userId)
   const first = profile.full_name.trim().split(' ')[0] || 'Guest'
+  const hours = useOrderHours()
 
   const active = orders.rows?.filter(isActiveOrder) ?? []
   const liveOrder = active[0]
@@ -47,7 +49,10 @@ export default function CustomerDashboard() {
             <img src={a.img} alt="" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-110" onError={e => { e.currentTarget.style.display = 'none' }} />
             <div className="absolute inset-0 bg-gradient-to-t from-stone-950 via-stone-950/55 to-stone-950/5" />
             <div className="relative flex h-full flex-col justify-end p-6 sm:p-7">
-              <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-orange-500/90 text-stone-950 shadow-lg shadow-orange-500/30"><Icon name={a.icon} /></span>
+              <div className="mb-3 flex items-center gap-3">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-orange-500/90 text-stone-950 shadow-lg shadow-orange-500/30"><Icon name={a.icon} /></span>
+                {a.to === '/menu' && <Badge tone={hours.open ? 'good' : 'warn'}>{hours.short}</Badge>}
+              </div>
               <p className="cd-serif text-3xl font-bold sm:text-4xl">{a.title}</p>
               <p className="mt-1 max-w-sm text-sm text-stone-300">{a.text}</p>
               <span className="mt-4 inline-flex items-center gap-2 font-semibold text-orange-300 transition-all group-hover:gap-3">{a.cta} <Icon name="arrow" className="h-4 w-4" /></span>
