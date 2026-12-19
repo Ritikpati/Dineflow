@@ -11,7 +11,7 @@ export default function Menu() {
   const hours = useOrderHours()
   const [items, setItems] = useState<Food[]>([])
   const [note, setNote] = useState('Loading menu…')
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
   const [category, setCategory] = useState('')
   const [sort, setSort] = useState('')
   const [cart, setCart] = useState<Record<string, number>>(() => { try { return JSON.parse(localStorage.getItem('cart') || '{}') } catch { return {} } })
