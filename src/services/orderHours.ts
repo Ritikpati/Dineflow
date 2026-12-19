@@ -10,7 +10,7 @@ const label = (t: string) => new Date(`2000-01-01T${t}`).toLocaleTimeString('en-
 
 export type OrderHours = {
   open: boolean
-  /** Short line for badges, e.g. "Lunch open until 3:30 PM" or "Closed · Dinner opens 7:30 PM" */
+  /** Short line for badges, e.g. "Lunch service · orders open until 3:30 PM" or "Ordering closed · Dinner opens 7:30 PM" */
   short: string
   /** Full sentence for banners and error messages */
   message: string

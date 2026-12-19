@@ -3,6 +3,7 @@ import UpiPay from '../components/UpiPay'
 import { supabase } from '../services/supabase'
 import { useOrderHours } from '../services/orderHours'
 
+
 type Food = { id: string; name: string; description: string | null; price: number; image_url: string | null; food_categories: { category_name: string } }
 type TableRow = { id: string; table_number: number }
 
