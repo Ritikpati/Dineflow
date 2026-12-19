@@ -13,7 +13,7 @@ export default function Book() {
   const [start, setStart] = useState('')
   const [guests, setGuests] = useState(2)
   const [tables, setTables] = useState<Table[]>([])
-  const [table, setTable] = useState<Table>()
+  const [picked, setPicked] = useState<Table[]>([])
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [round, setRound] = useState(0)
@@ -36,7 +36,7 @@ export default function Book() {
     supabase.from('restaurant_tables').select('*').eq('is_active', true).order('table_number').then(({ data }) => setAll(data ?? []))
   }, [])
   useEffect(() => {
-    setTable(undefined)
+    setPicked([])
     setTables([])
     if (!start) return
     supabase.rpc('available_tables', { p_date: date, p_start: start }).then(({ data, error }) => {
@@ -47,20 +47,20 @@ export default function Book() {
 
   async function send(utr: string) {
     setBusy(true)
-    const { data, error } = await supabase.rpc('place_upi_booking', { p_table: table!.id, p_date: date, p_start: start, p_guests: guests, p_utr: utr })
+    const { data, error } = await supabase.rpc('place_upi_booking_multi', { p_tables: picked.map(t => t.id), p_date: date, p_start: start, p_guests: guests, p_utr: utr })
     setBusy(false)
     if (error) return setMsg(error.code === '23505' ? 'That reference number was already used.' : error.code === '23P01' ? 'That table was just taken.' : error.message)
     setMsg('')
-    setPlaced({ ref: data as string, paid: true })
+    setPlaced({ ref: (data as string[]).join(', '), paid: true })
     setStart('')
     setRound(r => r + 1)
   }
+  const seats = picked.reduce((n, t) => n + t.seating_capacity, 0)
   const pick = (on: boolean) => `cursor-pointer rounded-lg border p-2 ${on ? 'border-orange-500 bg-orange-500 text-stone-950' : 'border-stone-600'}`
   const look = (t: Table): [string, string] => {
     if (!start) return ['Pick a time', 'border-stone-600 bg-stone-700/60']
     if (!tables.some(x => x.id === t.id)) return ['Reserved', 'border-stone-600 bg-stone-700 text-stone-400']
-    if (t.seating_capacity < guests) return ['Too small', 'border-stone-600 bg-stone-700 text-stone-400']
-    if (table?.id === t.id) return ['Selected', 'border-orange-300 bg-orange-600']
+    if (picked.some(p => p.id === t.id)) return ['Selected', 'border-orange-300 bg-orange-600']
     return ['Available', 'border-green-500 bg-green-900/70 cursor-pointer']
   }
   return (
@@ -73,14 +73,15 @@ export default function Book() {
           <div>
             <div className="grid grid-cols-2 gap-3">
               <label>Date<input type="date" className="field" min={today} value={date} onChange={e => setDate(e.target.value)} /></label>
-              <label>Guests<input type="number" className="field" min={1} value={guests} onChange={e => { setGuests(Math.max(1, Math.floor(+e.target.value))); setTable(undefined) }} /></label>
+              <label>Guests<input type="number" className="field" min={1} value={guests} onChange={e => { setGuests(Math.max(1, Math.floor(+e.target.value))) }} /></label>
             </div>
             <div className="mt-4 rounded-xl border border-stone-700 p-3">
-              <p className="mb-2 font-semibold">Select your table</p>
+              <p className="mb-2 font-semibold">Select your table(s)</p>
+              <p className="mb-2 text-xs text-stone-400">Tap more than one table if you need extra seats (up to 5). Tables seating 8 or more are held for 1 hr 30 min; others for 30 min.</p>
               <div className="grid grid-cols-3 gap-4 rounded border-4 border-stone-600 p-3">
                 {all.filter(t => t.area === area).map(t => {
                   const [state, style] = look(t)
-                  return <button key={t.id} disabled={state !== 'Available' && state !== 'Selected'} onClick={() => setTable(t)} className={`rounded-lg border-y-8 border-x-2 p-1 text-xs ${style}`}><b className="block text-sm">Table {t.table_number}</b>({t.seating_capacity}-seater)<br />{state}</button>
+                  return <button key={t.id} disabled={state !== 'Available' && state !== 'Selected'} onClick={() => setPicked(ps => ps.some(p => p.id === t.id) ? ps.filter(p => p.id !== t.id) : ps.length < 5 ? [...ps, t] : ps)} className={`rounded-lg border-y-8 border-x-2 p-1 text-xs ${style}`}><b className="block text-sm">Table {t.table_number}</b>({t.seating_capacity}-seater{t.seating_capacity >= 8 ? ', 1h30' : ''})<br />{state}</button>
                 })}
               </div>
               <p className="mt-2 text-center text-sm">🟩 Available 🟧 Selected ⬜ Reserved</p>
@@ -89,7 +90,7 @@ export default function Book() {
           <div>
             <p>Area / Dining room</p>
             <div className="mb-3 flex flex-wrap gap-1">
-              {['Main Hall', 'Terrace', 'Bar Lounge'].map(a => <button key={a} className={pick(area === a)} onClick={() => { setArea(a); setTable(undefined) }}>{a}</button>)}
+              {['Main Hall', 'Terrace', 'Bar Lounge'].map(a => <button key={a} className={pick(area === a)} onClick={() => setArea(a)}>{a}</button>)}
             </div>
             {Object.entries(slots).map(([name, list]) => (
               <div key={name} className="mb-3">
@@ -99,8 +100,14 @@ export default function Book() {
                 </div>
               </div>
             ))}
-            <p className="my-2 text-sm">Advance ₹200. Refund: ₹200 if cancelled 2 hours or more before, otherwise ₹100.</p>
-            {table ? <UpiPay key={table.id} amount={200} busy={busy} onSubmit={send} /> : <p className="card text-center">Select a time and table</p>}
+            <p className="my-2 text-sm">Advance ₹200 per table. Refund per table: ₹200 if cancelled 2 hours or more before, otherwise ₹100.</p>
+            {!picked.length ? <p className="card text-center">Select a time and one or more tables</p>
+              : seats < guests ? <p className="card text-center text-orange-300">Tables {picked.map(t => t.table_number).join(', ')} seat {seats}; you need seats for {guests} guests. Select another table.</p>
+              : picked.length > guests ? <p className="card text-center text-orange-300">You have selected more tables than guests. Remove a table.</p>
+              : <>
+                <p className="text-center text-sm">Tables {picked.map(t => t.table_number).join(', ')} · {seats} seats · ₹200 × {picked.length}</p>
+                <UpiPay key={picked.length} amount={200 * picked.length} busy={busy} onSubmit={send} />
+              </>}
             {placed && (placed.paid
               ? <p role="status" className="my-2 text-green-400">✅ Table booked! Booking {placed.ref} is confirmed.</p>
               : <p role="status" className="my-2 text-orange-300">⏳ Booking {placed.ref} received. Waiting for payment confirmation…</p>)}
