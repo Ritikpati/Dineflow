@@ -5,8 +5,8 @@ import { supabase } from '../services/supabase'
 
 const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-// One start time every 30 minutes, counted from the opening time. The last start leaves a full hour before closing.
-const halfHourly = (from: string, to: string) => { const out: string[] = []; for (let m = mins(from); m + 60 <= mins(to); m += 30) out.push(hhmm(m)); return out }
+// One start time every 30 minutes, counted from the opening time. The last start is 30 minutes before closing.
+const halfHourly = (from: string, to: string) => { const out: string[] = []; for (let m = mins(from); m + 30 <= mins(to); m += 30) out.push(hhmm(m)); return out }
 const DEFAULT_HOURS = { lunch: ['12:30', '15:30'], dinner: ['19:30', '22:30'] }
 const time = (t: string) => new Date(`2000-01-01T${t}`).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 type Table = { id: string; table_number: number; seating_capacity: number; table_type: string; area: string }
