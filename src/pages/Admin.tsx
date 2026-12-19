@@ -194,13 +194,13 @@ export default function Admin() {
             "linear-gradient(#0c0a0999,#0c0a09cc), url('/admin-bg.jpg')",
         }}
       />
-      <header className="relative mb-6 text-center">
+      <header className="relative mb-6 px-14 text-center">
         <img
           src="/logo.png"
           alt={`${restaurant} logo`}
           className="absolute left-2 top-0 h-14 w-14 rounded-2xl object-contain"
         />
-        <p className="font-serif text-3xl font-bold">Welcome Ritik</p>
+        <p className="font-serif text-2xl font-bold sm:text-3xl">Welcome Ritik</p>
         <p className="text-xl text-orange-400">{restaurant}</p>
         <button
           onClick={logout}
@@ -212,21 +212,29 @@ export default function Admin() {
         </button>
       </header>
       <div className="flex flex-col gap-4 md:flex-row">
-        <aside className="flex flex-wrap gap-2 md:w-40 md:flex-col">
+        <aside className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 md:mx-0 md:w-52 md:shrink-0 md:flex-col md:overflow-visible md:px-0 md:pb-0">
           {[
-            "Overview",
-            "Payments",
-            "Orders",
-            "Kitchen",
-            "Add",
-            "Bookings",
-            "Customers",
-          ].map((t) => (
+            ["Overview", "📊"],
+            ["Payments", "💳"],
+            ["Orders", "🧾"],
+            ["Kitchen", "👨‍🍳"],
+            ["Add", "➕"],
+            ["Bookings", "📅"],
+            ["Customers", "👥"],
+          ].map(([t, icon]) => (
             <button
               key={t}
               onClick={() => setTab(t)}
-              className={tab === t ? "btn" : "card"}
+              aria-current={tab === t ? "page" : undefined}
+              className={`flex shrink-0 items-center gap-3 whitespace-nowrap rounded-xl border px-4 py-3 text-left font-semibold backdrop-blur transition ${
+                tab === t
+                  ? "border-orange-400 bg-orange-500 text-stone-950 shadow-lg shadow-orange-500/30"
+                  : "border-white/10 bg-stone-900/70 hover:translate-x-1 hover:border-orange-400/60 hover:bg-stone-800"
+              }`}
             >
+              <span className="text-xl" aria-hidden="true">
+                {icon}
+              </span>
               {t}
             </button>
           ))}
@@ -280,6 +288,40 @@ function useRows(table: string, select: string, order: string) {
     load();
   };
   return { rows, msg, setMsg, run, load };
+}
+
+function CountUp({ value }: { value: string | number }) {
+  const text = String(value);
+  const target = parseFloat(text.replace(/[^0-9.]/g, ""));
+  const prefix = text.startsWith("₹") ? "₹" : "";
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (
+      !isFinite(target) ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setShown(target);
+      return;
+    }
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / 700);
+      setShown(target * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+  if (!isFinite(target)) return <>{text}</>;
+  return (
+    <>
+      {prefix}
+      {Number.isInteger(target)
+        ? Math.round(shown)
+        : shown.toFixed(2).replace(/\.?0+$/, "")}
+    </>
+  );
 }
 
 type Detail = { date: string; main: string; sub: string };
@@ -343,7 +385,14 @@ function Overview() {
     );
   }, []);
 
-  if (!data) return <p>Loading…</p>;
+  if (!data)
+    return (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 9 }).map((_, k) => (
+          <div key={k} className="h-28 animate-pulse rounded-2xl bg-stone-800/70" />
+        ))}
+      </div>
+    );
 
   const inDate = (d: string) => !date || d === date;
   const customers = data.customers.filter((x) => inDate(dayOf(x.created_at)));
@@ -467,7 +516,7 @@ function Overview() {
             }}
           >
             <div>
-              <p className="text-3xl font-bold">{n}</p>
+              <p className="text-3xl font-bold"><CountUp value={n} /></p>
               <p className="text-stone-200">{l}</p>
             </div>
             <span className="flex h-14 w-14 items-center justify-center rounded-full border border-orange-500/40 bg-black/40 text-2xl">

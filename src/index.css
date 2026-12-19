@@ -54,3 +54,6 @@ button:active:not(:disabled), a:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* slim orange scrollbars */
+* { scrollbar-width: thin; scrollbar-color: #f97316 transparent; }

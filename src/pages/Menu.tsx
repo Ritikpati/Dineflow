@@ -104,15 +104,18 @@ export default function Menu() {
         </select>
       </div>
       <p>{note || (!shown.length && 'No dishes match.')}</p>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {shown.map(i => (
-          <div key={i.id} className="card !p-3 text-sm">
-            <img src={i.image_url || `/dishes/${i.name.toLowerCase().replace(/ /g, '-')}.jpg`} alt={i.name} className="mb-2 h-32 w-full rounded object-cover" onError={e => { e.currentTarget.style.display = 'none' }} />
-            <b>{i.name}</b>
-            <p className="text-sm text-stone-400">{i.food_categories.category_name}</p>
-            <details><summary>Details</summary>{i.description}</details>
-            <p className="my-1">₹{i.price}</p>
-            <div className="grid grid-cols-2 gap-2">
+          <div key={i.id} className="card group flex flex-col !p-3 text-sm">
+            <div className="relative mb-2 h-36 overflow-hidden rounded-lg bg-stone-700/60">
+              <span className="absolute inset-0 flex items-center justify-center text-4xl opacity-40" aria-hidden="true">🍽️</span>
+              <img src={i.image_url || `/dishes/${i.name.toLowerCase().replace(/ /g, '-')}.jpg`} alt={i.name} className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-110" onError={e => { e.currentTarget.style.display = 'none' }} />
+              <span className="absolute right-2 top-2 rounded-full bg-black/75 px-3 py-1 font-bold text-orange-300 backdrop-blur">₹{i.price}</span>
+            </div>
+            <b className="text-base">{i.name}</b>
+            <span className="my-1 w-fit rounded-full bg-orange-500/15 px-2 py-0.5 text-xs text-orange-300">{i.food_categories.category_name}</span>
+            <details className="mb-2 text-stone-300"><summary className="cursor-pointer">Details</summary>{i.description}</details>
+            <div className="mt-auto grid grid-cols-2 gap-2">
               <button
                 onClick={() => change(i.id, 1)}
                 className={cart[i.id] ? 'btn !bg-green-600' : 'btn'}
