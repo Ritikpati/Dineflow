@@ -7,7 +7,7 @@ const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 // One start time per hour, counted from the opening time. The last start leaves a full hour before closing.
 const hourly = (from: string, to: string) => { const out: string[] = []; for (let m = mins(from); m + 60 <= mins(to); m += 60) out.push(hhmm(m)); return out }
-const DEFAULT_HOURS = { lunch: ['10:30', '18:00'], dinner: ['19:30', '22:30'] }
+const DEFAULT_HOURS = { lunch: ['12:30', '15:30'], dinner: ['19:30', '22:30'] }
 const time = (t: string) => new Date(`2000-01-01T${t}`).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
 type Table = { id: string; table_number: number; seating_capacity: number; table_type: string; area: string }
 
@@ -38,8 +38,8 @@ export default function Book() {
     return () => { clearInterval(timer); supabase.removeChannel(ch) }
   }, [placed])
   useEffect(() => {
-    supabase.from('restaurant_settings').select('lunch_start,lunch_end,dinner_start,dinner_end').limit(1).maybeSingle().then(({ data }) => {
-      if (data) setHours({ lunch: [data.lunch_start.slice(0, 5), data.lunch_end.slice(0, 5)], dinner: [data.dinner_start.slice(0, 5), data.dinner_end.slice(0, 5)] })
+    supabase.from('restaurant_settings').select('booking_lunch_start,booking_lunch_end,booking_dinner_start,booking_dinner_end').limit(1).maybeSingle().then(({ data }) => {
+      if (data) setHours({ lunch: [data.booking_lunch_start.slice(0, 5), data.booking_lunch_end.slice(0, 5)], dinner: [data.booking_dinner_start.slice(0, 5), data.booking_dinner_end.slice(0, 5)] })
     })
   }, [])
   useEffect(() => {
