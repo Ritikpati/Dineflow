@@ -27,6 +27,9 @@ const QUICK = [
 const STAGES = ['Ordered', 'Preparing', 'Ready', 'Delivered']
 const stageOf = (s: string) => (s === 'preparing' ? 1 : s === 'ready' ? 2 : s === 'served' ? 3 : 0)
 
+// Same rule as the Menu and Home pages: the uploaded image, else /public/dishes/<dish-name>.jpg.
+const dishImg = (d: { name: string; image_url: string | null }) => d.image_url || `/dishes/${d.name.toLowerCase().replace(/ /g, '-')}.jpg`
+
 function Img({ src, className }: { src: string | null | undefined; className: string }) {
   const [bad, setBad] = useState(false)
   if (!src || bad) return <div className={`${className} flex items-center justify-center bg-stone-800 text-orange-300/60`}><Icon name="fork" className="h-8 w-8" /></div>
@@ -82,7 +85,8 @@ export default function CustomerDashboard() {
 
   const liveItems = liveOrder?.food_order_items ?? []
   const liveFirst = liveItems[0]
-  const liveImg = dishes?.find(d => d.name === liveFirst?.food_name)?.image_url
+  const liveDish = dishes?.find(d => d.name === liveFirst?.food_name)
+  const liveImg = liveDish ? dishImg(liveDish) : null
   const stage = liveOrder ? stageOf(liveOrder.order_status) : 0
   const statusLabel = liveOrder ? ORDER_STEPS.find(s => s.key === liveOrder.order_status)?.label ?? liveOrder.order_status : ''
 
@@ -213,7 +217,7 @@ export default function CustomerDashboard() {
               <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
                 {picks.map(d => (
                   <div key={d.id} className="overflow-hidden rounded-2xl border border-white/10 bg-stone-950/60">
-                    <Img src={d.image_url} className="h-28 w-full" />
+                    <Img src={dishImg(d)} className="h-28 w-full" />
                     <div className="flex items-end justify-between gap-2 p-3">
                       <div className="min-w-0"><p className="truncate font-semibold">{d.name}</p><p className="text-stone-300">{money(d.price)}</p></div>
                       <button onClick={() => addToCart(d.id)} aria-label={`Add ${d.name} to cart`}
