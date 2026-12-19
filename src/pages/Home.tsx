@@ -45,7 +45,7 @@ export default function Home({ loggedIn }: { loggedIn: boolean }) {
       <section id="book" className="mt-10">
         <h2 className="!mt-0 text-center font-serif">Our timings</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          {[['☀️', 'Lunch', '12:30 PM – 3:30 PM', 'from-orange-500 to-amber-300 text-stone-950'], ['🌙', 'Dinner', '7:30 PM – 10:30 PM', 'from-indigo-950 to-stone-800 text-amber-50']].map(([icon, name, time, colors]) => (
+          {[['☀️', 'Lunch', '09:00 PM – 18:00 PM', 'from-orange-500 to-amber-300 text-stone-950'], ['🌙', 'Dinner', '7:30 PM – 10:30 PM', 'from-indigo-950 to-stone-800 text-amber-50']].map(([icon, name, time, colors]) => (
             <div key={name} className={`flex flex-wrap items-center justify-center gap-4 rounded-2xl bg-gradient-to-br p-3 ${colors}`}>
               <p className="text-2xl">{icon}</p>
               <p className="font-serif text-lg font-bold">{name}</p>

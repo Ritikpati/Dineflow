@@ -3,7 +3,7 @@ import { supabase } from './supabase'
 
 type Hours = { tz: string; lunch: [string, string]; dinner: [string, string] }
 // Used until the real times load from restaurant_settings (or if they cannot be loaded).
-const DEFAULTS: Hours = { tz: 'Asia/Kolkata', lunch: ['12:30', '15:30'], dinner: ['19:30', '22:30'] }
+const DEFAULTS: Hours = { tz: 'Asia/Kolkata', lunch: ['09:30', '18:00'], dinner: ['19:30', '22:30'] }
 
 const mins = (t: string) => { const [h, m] = t.split(':'); return Number(h) * 60 + Number(m) }
 const label = (t: string) => new Date(`2000-01-01T${t}`).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
