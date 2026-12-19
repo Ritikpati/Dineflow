@@ -218,8 +218,7 @@ export default function Admin() {
             "Payments",
             "Orders",
             "Kitchen",
-            "Food",
-            "Tables",
+            "Add",
             "Bookings",
             "Customers",
           ].map((t) => (
@@ -242,10 +241,8 @@ export default function Admin() {
             <Orders />
           ) : tab === "Kitchen" ? (
             <Kitchen />
-          ) : tab === "Food" ? (
-            <Food />
-          ) : tab === "Tables" ? (
-            <Tables />
+          ) : tab === "Add" ? (
+            <AddMenu />
           ) : tab === "Bookings" ? (
             <Bookings />
           ) : (
@@ -534,6 +531,38 @@ function Overview() {
           ))}
         </div>
       )}
+    </>
+  );
+}
+
+function AddMenu() {
+  const [pick, setPick] = useState<"" | "food" | "table">("");
+  if (pick)
+    return (
+      <>
+        <button className="mb-3 underline" onClick={() => setPick("")}>
+          ← Back
+        </button>
+        {pick === "food" ? <Food /> : <Tables />}
+      </>
+    );
+  return (
+    <>
+      <p className="mb-3 text-lg">What do you want to add?</p>
+      <div className="grid max-w-xl gap-3 sm:grid-cols-2">
+        <button
+          className="card py-8 text-xl font-bold hover:border-orange-400"
+          onClick={() => setPick("food")}
+        >
+          🍽️ Food
+        </button>
+        <button
+          className="card py-8 text-xl font-bold hover:border-orange-400"
+          onClick={() => setPick("table")}
+        >
+          🪑 Table
+        </button>
+      </div>
     </>
   );
 }
