@@ -26,7 +26,7 @@ function Google() {
   const [msg, setMsg] = useState('')
   async function start() {
     remember(true)
-    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${location.origin}/dashboard` } })
+    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${location.origin}/customer/dashboard` } })
     if (error) setMsg(error.message)
   }
   return (
@@ -63,7 +63,7 @@ export function Register() {
     if (password !== f.confirm) return setMsg('Passwords do not match.')
     if (!/^[6-9]\d{9}$/.test(f.phone)) return setMsg('Enter a 10-digit mobile number.')
     setBusy(true)
-    const { data, error } = await supabase.auth.signUp({ email: f.email, password, options: { data: { full_name: f.name, phone: f.phone }, emailRedirectTo: location.origin } })
+    const { data, error } = await supabase.auth.signUp({ email: f.email, password, options: { data: { full_name: f.name, phone: f.phone }, emailRedirectTo: `${location.origin}/customer/dashboard` } })
     setBusy(false)
     if (error) setMsg(error.message)
     else if (data.user && !data.user.identities?.length) setMsg('This email is already registered.')

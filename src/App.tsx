@@ -4,11 +4,14 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-r
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './services/supabase'
 import Logo from './components/Logo'
-import Book, { Bookings } from './pages/Book'
-import Orders from './pages/Orders'
+import Book from './pages/Book'
 import Home from './pages/Home'
 import Menu from './pages/Menu'
-import Dashboard from './pages/Dashboard'
+import CustomerLayout from './customer/CustomerLayout'
+import CustomerDashboard from './customer/CustomerDashboard'
+import CustomerOrders from './customer/CustomerOrders'
+import CustomerBookings from './customer/CustomerBookings'
+import CustomerProfile from './customer/CustomerProfile'
 import { Login, Register, Reset } from './pages/Auth'
 
 export default function App() {
@@ -16,6 +19,7 @@ export default function App() {
   const go = useNavigate()
   const { pathname } = useLocation()
   const bare = ['/login', '/register', '/reset'].includes(useLocation().pathname)
+  const customerArea = pathname.startsWith('/customer')
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
@@ -27,25 +31,34 @@ export default function App() {
   if (session === undefined) return <p className="p-6">Loading…</p>
   return (
     <>
-      {!bare && window.location.pathname !== '/admin' && <nav className="flex flex-wrap items-center gap-4 border-b border-stone-700 p-4">
+      {!bare && !customerArea && window.location.pathname !== '/admin' && <nav className="flex flex-wrap items-center gap-4 border-b border-stone-700 p-4">
         <Link to="/" className="mr-auto"><Logo /></Link>
         {session ? <>
-          <Link to="/dashboard">Dashboard</Link>
+          <Link to="/customer/dashboard">Dashboard</Link>
           <button onClick={async () => { await supabase.auth.signOut(); go('/') }}>Logout</button>
         </> : <><Link to="/">Home</Link><Link to="/login">Login</Link><Link to="/register">Register</Link></>}
       </nav>}
-      <main className={bare ? '' : 'w-full p-4 lg:px-8'}>
+      <main className={bare || customerArea ? '' : 'w-full p-4 lg:px-8'}>
         <div key={pathname} className="page-enter">
         <Routes>
           <Route path="/" element={<Home loggedIn={!!session} />} />
           <Route path="/menu" element={session ? <Menu /> : <Navigate to="/login" />} />
-          <Route path="/login" element={session ? <Navigate to="/dashboard" /> : <Login />} />
-          <Route path="/register" element={session ? <Navigate to="/dashboard" /> : <Register />} />
+          <Route path="/login" element={session ? <Navigate to="/customer/dashboard" replace /> : <Login />} />
+          <Route path="/register" element={session ? <Navigate to="/customer/dashboard" replace /> : <Register />} />
           <Route path="/reset" element={<Reset />} />
-          <Route path="/dashboard" element={session ? <Dashboard userId={session.user.id} /> : <Navigate to="/login" />} />
+          {/* Customer area: its own layout, guarded by login (and by Supabase RLS on every query) */}
+          <Route path="/customer" element={session ? <CustomerLayout userId={session.user.id} /> : <Navigate to="/login" replace />}>
+            <Route index element={<Navigate to="dashboard" replace />} />
+            <Route path="dashboard" element={<CustomerDashboard />} />
+            <Route path="orders" element={<CustomerOrders />} />
+            <Route path="bookings" element={<CustomerBookings />} />
+            <Route path="profile" element={<CustomerProfile />} />
+          </Route>
+          {/* Old customer URLs keep working */}
+          <Route path="/dashboard" element={<Navigate to="/customer/dashboard" replace />} />
           <Route path="/book" element={session ? <Book /> : <Navigate to="/login" />} />
-          <Route path="/bookings" element={session ? <Bookings /> : <Navigate to="/login" />} />
-          <Route path="/orders" element={session ? <Orders userId={session.user.id} /> : <Navigate to="/login" />} />
+          <Route path="/bookings" element={<Navigate to="/customer/bookings" replace />} />
+          <Route path="/orders" element={<Navigate to="/customer/orders" replace />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

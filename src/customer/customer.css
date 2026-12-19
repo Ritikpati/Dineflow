@@ -1,0 +1,47 @@
+/* Customer dashboard theme. Every class is prefixed cd- so nothing here can touch the admin UI. */
+.cd-serif, .cd-h1, .cd-h2 { font-family: 'Playfair Display', Georgia, 'Times New Roman', serif; }
+.cd-h1 { margin: 0; font-size: clamp(1.9rem, 5vw, 3.1rem); line-height: 1.08; font-weight: 700; color: #fffbeb; letter-spacing: -.01em; }
+.cd-h2 { margin: 0; font-size: 1.3rem; line-height: 1.25; font-weight: 600; color: #fffbeb; }
+
+.cd-glass {
+  background: linear-gradient(180deg, rgb(255 255 255 / .06), rgb(255 255 255 / .02));
+  border: 1px solid rgb(255 255 255 / .09);
+  border-radius: 1.5rem;
+  backdrop-filter: blur(10px);
+}
+
+@keyframes cd-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes cd-pop { from { opacity: 0; transform: scale(.94) translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes cd-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cd-ping { 0% { box-shadow: 0 0 0 0 rgb(249 115 22 / .55); } 70% { box-shadow: 0 0 0 11px rgb(249 115 22 / 0); } 100% { box-shadow: 0 0 0 0 rgb(249 115 22 / 0); } }
+@keyframes cd-shimmer { to { background-position: -200% 0; } }
+@keyframes cd-blink { 50% { opacity: .35; } }
+
+.cd-rise { animation: cd-rise .55s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.cd-pop { animation: cd-pop .3s cubic-bezier(.2, .8, .2, 1) both; }
+.cd-fade { animation: cd-fade .25s ease both; }
+.cd-now { animation: cd-ping 1.8s infinite; }
+.cd-live { animation: cd-blink 1.6s ease-in-out infinite; }
+.cd-fill { transition: width .8s cubic-bezier(.2, .8, .2, 1); }
+
+.cd-lift { transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s ease, border-color .35s ease; }
+.cd-lift:hover { transform: translateY(-4px); box-shadow: 0 20px 44px rgb(0 0 0 / .55); border-color: rgb(251 146 60 / .55); }
+
+.cd-skel {
+  border-radius: 1rem;
+  background: linear-gradient(90deg, rgb(255 255 255 / .04) 25%, rgb(255 255 255 / .1) 50%, rgb(255 255 255 / .04) 75%);
+  background-size: 200% 100%;
+  animation: cd-shimmer 1.4s linear infinite;
+}
+
+.cd-field { width: 100%; border-radius: .75rem; border: 1px solid rgb(255 255 255 / .12); background: rgb(255 255 255 / .04); padding: .65rem .85rem; color: #fffbeb; }
+.cd-field:read-only { color: #a8a29e; cursor: not-allowed; }
+.cd-field:focus { outline: none; border-color: #fb923c; box-shadow: 0 0 0 3px rgb(251 146 60 / .22); }
+
+.cd-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; cursor: pointer; border-radius: .75rem; background: linear-gradient(135deg, #f97316, #fbbf24); padding: .6rem 1.1rem; font-weight: 700; color: #1c1917; min-height: 44px; }
+.cd-btn:hover:not(:disabled) { filter: brightness(1.08); box-shadow: 0 8px 22px rgb(249 115 22 / .35); transform: translateY(-1px); }
+.cd-btn:disabled { opacity: .55; cursor: not-allowed; }
+.cd-btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; cursor: pointer; border-radius: .75rem; border: 1px solid rgb(255 255 255 / .16); padding: .6rem 1.1rem; font-weight: 600; color: #fde68a; min-height: 44px; }
+.cd-btn-ghost:hover:not(:disabled) { border-color: rgb(251 146 60 / .7); background: rgb(251 146 60 / .08); }
+.cd-btn-danger { border-color: rgb(248 113 113 / .45); color: #fecaca; }
+.cd-btn-danger:hover:not(:disabled) { border-color: rgb(248 113 113); background: rgb(248 113 113 / .1); }
