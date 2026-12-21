@@ -4,6 +4,7 @@ import { remember, supabase } from "../services/supabase";
 import UpiPay from "../components/UpiPay";
 
 type Row = Record<string, any>;
+const SECTIONS = ["Orders", "Kitchen", "POS", "Tracking", "Bookings", "Floor"];
 const values = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget) as any) as Record<
@@ -18,6 +19,8 @@ export default function Admin() {
   >("loading");
   const [tab, setTab] = useState("Overview");
   const [msg, setMsg] = useState("");
+  const [who, setWho] = useState("Ritik");
+  const [allowed, setAllowed] = useState<string[] | null>(null); // null = full admin
   const [restaurant, setRestaurant] = useState("DineFlow");
   useEffect(() => {
     supabase
@@ -37,9 +40,23 @@ export default function Admin() {
       .eq("id", data.user.id)
       .maybeSingle();
     if (!a) {
-      setMsg("This account is not an administrator. Log out first.");
-      return setState("login");
+      const { data: s } = await supabase
+        .from("staff")
+        .select("full_name,permissions,is_active")
+        .eq("id", data.user.id)
+        .maybeSingle();
+      if (!s?.is_active || !s.permissions.length) {
+        setMsg("This account is not an administrator. Log out first.");
+        return setState("login");
+      }
+      setWho(s.full_name);
+      setAllowed(s.permissions);
+      setTab(s.permissions[0]);
+      return setState("ready");
     }
+    setWho("Ritik");
+    setAllowed(null);
+    setTab("Overview");
     setState(a.must_change_password ? "password" : "ready");
   }
   useEffect(() => {
@@ -202,7 +219,7 @@ export default function Admin() {
           alt={`${restaurant} logo`}
           className="absolute left-2 top-0 h-14 w-14 rounded-2xl object-contain"
         />
-        <p className="font-serif text-2xl font-bold sm:text-3xl">Welcome Ritik</p>
+        <p className="font-serif text-2xl font-bold sm:text-3xl">Welcome {who}</p>
         <p className="text-xl text-orange-400">{restaurant}</p>
         <button
           onClick={logout}
@@ -226,8 +243,9 @@ export default function Admin() {
             ["POS", "🧮"],
             ["Bookings", "📅"],
             ["Customers", "👥"],
+            ["Employees", "🧑‍💼"],
             ["Settings", "⚙️"],
-          ].map(([t, icon]) => (
+          ].filter(([t]) => !allowed || allowed.includes(t)).map(([t, icon]) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -265,6 +283,8 @@ export default function Admin() {
             <POS />
           ) : tab === "Bookings" ? (
             <Bookings />
+          ) : tab === "Employees" ? (
+            <Employees />
           ) : tab === "Settings" ? (
             <Settings />
           ) : (
@@ -2368,6 +2388,83 @@ function Orders() {
           </div>
         );
       })}
+    </>
+  );
+}
+function Employees() {
+  const { rows, msg, setMsg, run, load } = useRows("staff", "*", "full_name");
+  const [busy, setBusy] = useState(false);
+  async function add(e: FormEvent<HTMLFormElement>) {
+    const form = e.currentTarget;
+    e.preventDefault();
+    const data = new FormData(form);
+    const permissions = data.getAll("permissions");
+    if (!permissions.length) return setMsg("Choose at least one service.");
+    setBusy(true);
+    const { error } = await supabase.functions.invoke("staff", {
+      body: { ...Object.fromEntries(data as any), permissions },
+    });
+    setBusy(false);
+    if (error)
+      return setMsg(
+        (await (error as any).context?.json?.().catch(() => null))?.error ??
+          error.message,
+      );
+    setMsg("Employee added.");
+    form.reset();
+    load();
+  }
+  const update = (id: string, v: Row) =>
+    run(supabase.from("staff").update(v).eq("id", id));
+  return (
+    <>
+      <form onSubmit={add} className="card mb-4 grid gap-2 sm:grid-cols-3">
+        <input name="full_name" className="field" placeholder="Employee name" required />
+        <input name="username" className="field" placeholder="Username" autoComplete="off" required />
+        <input name="password" type="password" className="field" placeholder="Password (8+ characters)" autoComplete="new-password" minLength={8} required />
+        <div className="flex flex-wrap gap-4 sm:col-span-3">
+          {SECTIONS.map((s) => (
+            <label key={s}>
+              <input type="checkbox" name="permissions" value={s} /> {s}
+            </label>
+          ))}
+        </div>
+        <button className="btn" disabled={busy}>
+          {busy ? "Adding…" : "Add employee"}
+        </button>
+      </form>
+      <p role="status" className="mb-2">{msg || (!rows.length && "No employees yet.")}</p>
+      {rows.map((r) => (
+        <div key={r.id} className="card mb-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="mr-auto">
+              <b>{r.full_name}</b> · {r.username}
+              {!r.is_active && " (disabled)"}
+            </span>
+            <button onClick={() => update(r.id, { is_active: !r.is_active })}>
+              {r.is_active ? "Disable" : "Enable"}
+            </button>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-4">
+            {SECTIONS.map((s) => (
+              <label key={s}>
+                <input
+                  type="checkbox"
+                  checked={r.permissions.includes(s)}
+                  onChange={(e) =>
+                    update(r.id, {
+                      permissions: e.target.checked
+                        ? [...r.permissions, s]
+                        : r.permissions.filter((x: string) => x !== s),
+                    })
+                  }
+                />{" "}
+                {s}
+              </label>
+            ))}
+          </div>
+        </div>
+      ))}
     </>
   );
 }
