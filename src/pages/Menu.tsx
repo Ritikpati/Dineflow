@@ -75,7 +75,9 @@ export default function Menu() {
     supabase.from('restaurant_tables').select('id,table_number').eq('is_active', true).order('table_number')
       .then(({ data }) => setTables((data as TableRow[]) ?? []))
   }, [])
-  const openOrderNow = (item: Food) => { setOrderNowItem(item); setTableId(''); setQty(1); setNowMethod(''); setNowMsg(null) }
+  const [savedTable, setSavedTable] = useState(() => localStorage.getItem('dineflow_table') || '')
+  const scanned = tables.find(t => t.id === savedTable)
+  const openOrderNow = (item: Food) => { setOrderNowItem(item); setTableId(scanned?.id ?? ''); setQty(1); setNowMethod(''); setNowMsg(null) }
   async function placeNow(kind: 'cod' | 'upi', utr?: string) {
     if (!orderNowItem) return
     if (!hours.open) return setNowMsg({ ok: false, text: hours.message })
@@ -101,6 +103,7 @@ export default function Menu() {
     <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-fixed bg-center p-4 lg:-mx-8 lg:px-8" style={{ backgroundImage: "linear-gradient(#0c0a09b3,#0c0a09d9), url('/menu-bg.jpg')" }}>
       <Link to="/customer/dashboard" className="mb-3 inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold text-amber-100 hover:border-orange-400/70 hover:bg-orange-500/10">← Back to Dashboard</Link>
       <h1>Menu</h1>
+      {scanned && <p role="status" className="card my-3 flex flex-wrap items-center gap-3 border-green-500 text-green-300">📍 Ordering for <b>Table {scanned.table_number}</b><button type="button" className="underline" onClick={() => { localStorage.removeItem('dineflow_table'); setSavedTable('') }}>Not your table?</button></p>}
       {!hours.open && <p role="status" className="card my-3 border-amber-500 text-amber-300">🕒 {hours.message} You can still browse the menu.</p>}
       <div className="my-4 grid gap-2 sm:grid-cols-3">
         <input className="field" placeholder="Search dishes" value={search} onChange={e => setSearch(e.target.value)} />

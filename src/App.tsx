@@ -21,6 +21,11 @@ export default function App() {
   const bare = ['/login', '/register', '/reset'].includes(useLocation().pathname)
   const customerArea = pathname.startsWith('/customer')
   useEffect(() => {
+    // A table QR code opens /menu?table=<id>. Remember it, because login may redirect away first.
+    const t = new URLSearchParams(window.location.search).get('table')
+    if (t && /^[0-9a-f-]{36}$/i.test(t)) localStorage.setItem('dineflow_table', t)
+  }, [])
+  useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s)

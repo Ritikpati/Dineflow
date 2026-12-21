@@ -1,5 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import QRCode from "qrcode";
 import { remember, supabase } from "../services/supabase";
+import UpiPay from "../components/UpiPay";
 
 type Row = Record<string, any>;
 const values = (e: FormEvent<HTMLFormElement>) => {
@@ -221,8 +223,10 @@ export default function Admin() {
             ["Floor", "🗺️"],
             ["Tracking", "📡"],
             ["Add", "➕"],
+            ["POS", "🧮"],
             ["Bookings", "📅"],
             ["Customers", "👥"],
+            ["Settings", "⚙️"],
           ].map(([t, icon]) => (
             <button
               key={t}
@@ -257,8 +261,12 @@ export default function Admin() {
             <Tracking />
           ) : tab === "Add" ? (
             <AddMenu />
+          ) : tab === "POS" ? (
+            <POS />
           ) : tab === "Bookings" ? (
             <Bookings />
+          ) : tab === "Settings" ? (
+            <Settings />
           ) : (
             <Customers />
           )}
@@ -344,6 +352,7 @@ function Overview() {
     bookings: Row[];
     orders: Row[];
     pays: Row[];
+    refunds: Row[];
   } | null>(null);
   const [date, setDate] = useState("");
   const [open, setOpen] = useState("");
@@ -380,13 +389,15 @@ function Overview() {
         .select("*, profiles(full_name,phone)")
         .eq("payment_status", "paid")
         .order("created_at", { ascending: false }),
-    ]).then(([c, t, b, o, p]) =>
+      supabase.from("refunds").select("refund_amount,refund_status,created_at"),
+    ]).then(([c, t, b, o, p, r]) =>
       setData({
         customers: c.data ?? [],
         tables: t.data ?? [],
         bookings: b.data ?? [],
         orders: o.data ?? [],
         pays: p.data ?? [],
+        refunds: r.data ?? [],
       }),
     );
   }, []);
@@ -412,14 +423,19 @@ function Overview() {
   const pays = data.pays.filter((x) => inDate(dayOf(x.created_at)));
 
   const sumOf = (r: Row[]) => r.reduce((t, x) => t + Number(x.amount), 0);
+  const refundSum = (pred: (d: string) => boolean) =>
+    data.refunds
+      .filter((r) => ["pending", "processing", "completed"].includes(r.refund_status) && pred(dayOf(r.created_at)))
+      .reduce((t, r) => t + Number(r.refund_amount), 0);
+  const refundedNow = refundSum(inDate);
   const thisMonth = today.slice(0, 7);
   const thisYear = today.slice(0, 4);
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const monthTotal = sumOf(data.pays.filter((x) => dayOf(x.created_at).startsWith(thisMonth)));
-  const yearTotal = sumOf(data.pays.filter((x) => dayOf(x.created_at).startsWith(thisYear)));
+  const monthTotal = sumOf(data.pays.filter((x) => dayOf(x.created_at).startsWith(thisMonth))) - refundSum((d) => d.startsWith(thisMonth));
+  const yearTotal = sumOf(data.pays.filter((x) => dayOf(x.created_at).startsWith(thisYear))) - refundSum((d) => d.startsWith(thisYear));
   const monthly = monthNames
     .slice(0, Number(thisMonth.slice(5, 7)))
-    .map((n, i) => [n, sumOf(data.pays.filter((x) => dayOf(x.created_at).startsWith(`${thisYear}-${String(i + 1).padStart(2, "0")}`)))] as [string, number]);
+    .map((n, i) => { const key = `${thisYear}-${String(i + 1).padStart(2, "0")}`; return [n, sumOf(data.pays.filter((x) => dayOf(x.created_at).startsWith(key))) - refundSum((d) => d.startsWith(key))] as [string, number]; });
 
   const booking = (x: Row): Detail => ({
     date: x.booking_date,
@@ -441,7 +457,7 @@ function Overview() {
     ["Lunch", lunch.length],
     ["Dinner", dinner.length],
     ["Cancelled", cancelled.length],
-    ["Revenue", `₹${pays.reduce((s, x) => s + Number(x.amount), 0)}`],
+    ["Revenue", `₹${Math.round((pays.reduce((s, x) => s + Number(x.amount), 0) - refundedNow) * 100) / 100}`],
   ];
 
   const details: Record<string, Detail[]> = {
@@ -567,7 +583,7 @@ function Overview() {
                   </div>
                 ))}
               </div>
-              <p className="mt-2 text-sm text-stone-400">Month and year totals ignore the date filter above.</p>
+              <p className="mt-2 text-sm text-stone-400">Revenue is net of refunds (₹{refundedNow} refunded for the current filter). Month and year totals ignore the date filter above.</p>
             </div>
           )}
           {!list.length && <p>Nothing to show.</p>}
@@ -751,6 +767,13 @@ function Tables() {
   };
   return (
     <>
+      <button
+        type="button"
+        className="btn mb-3"
+        onClick={() => printTableQrs(rows.filter((t) => t.is_active))}
+      >
+        🔳 Print table QR codes
+      </button>
       <p role="status">{msg}</p>
       {[...rows, { id: "" }].map((t: Row) => (
         <form
@@ -1165,6 +1188,29 @@ function Payments() {
     "created_at",
   );
   const [view, setView] = useState<"pending" | "done">("pending");
+  const [refundFor, setRefundFor] = useState<Row | null>(null);
+  const [refundAmt, setRefundAmt] = useState("");
+  const [refundWhy, setRefundWhy] = useState("");
+  const [refundBusy, setRefundBusy] = useState(false);
+  async function issueRefund() {
+    if (!refundFor) return;
+    setRefundBusy(true);
+    const { error } = await supabase.rpc("admin_refund_payment", {
+      p_payment: refundFor.id,
+      p_amount: Number(refundAmt),
+      p_reason: refundWhy || null,
+    });
+    setRefundBusy(false);
+    pays.setMsg(
+      error
+        ? error.code === "23505"
+          ? "A refund already exists for this payment."
+          : error.message
+        : "Refund created. Send the money, then mark it sent.",
+    );
+    if (!error) setRefundFor(null);
+    refunds.load();
+  }
   const waiting = pays.rows.filter(
     (p) => p.payment_status === "pending" && p.upi_reference,
   );
@@ -1288,6 +1334,26 @@ function Payments() {
                 {p.booking_id ? "table" : "food"})
               </p>
               <p className="text-sm text-stone-300">🕒 {when(p.created_at)}</p>
+              {(() => {
+                const rf = refunds.rows.find((r) => r.payment_id === p.id);
+                return rf ? (
+                  <p className="mt-1 text-sm text-orange-300">
+                    ↩️ Refund ₹{rf.refund_amount} · {rf.refund_status}
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    className="mt-2 text-sm underline"
+                    onClick={() => {
+                      setRefundFor(p);
+                      setRefundAmt(String(p.amount));
+                      setRefundWhy("");
+                    }}
+                  >
+                    ↩️ Refund
+                  </button>
+                );
+              })()}
             </div>
           ))}
           <h2>Refunds sent</h2>
@@ -1301,6 +1367,55 @@ function Payments() {
           ))}
         </>
       )}
+
+      {refundFor && (
+        <div
+          className="fixed inset-0 z-50 flex overflow-y-auto bg-black/70 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="card m-auto w-full max-w-sm space-y-3">
+            <h2 className="!mt-0">Refund payment</h2>
+            <p>
+              {refundFor.profiles?.full_name} paid ₹{refundFor.amount}
+            </p>
+            <label className="block text-sm">
+              Refund amount (₹)
+              <input
+                className="field mt-1"
+                type="number"
+                min="1"
+                max={refundFor.amount}
+                step="0.01"
+                value={refundAmt}
+                onChange={(e) => setRefundAmt(e.target.value)}
+              />
+            </label>
+            <label className="block text-sm">
+              Reason
+              <input
+                className="field mt-1"
+                value={refundWhy}
+                onChange={(e) => setRefundWhy(e.target.value)}
+              />
+            </label>
+            <button
+              className="btn w-full"
+              disabled={refundBusy || !(Number(refundAmt) > 0)}
+              onClick={issueRefund}
+            >
+              {refundBusy ? "Saving…" : "Create refund"}
+            </button>
+            <button
+              type="button"
+              className="underline"
+              onClick={() => setRefundFor(null)}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -1313,6 +1428,9 @@ function Kitchen() {
   );
   const [date, setDate] = useState("");
   const [view, setView] = useState<"active" | "done">("active");
+  const sound = useOrderBeep(
+    rows.filter((o) => !!o.table_id && o.order_status === "pending").length,
+  );
   useEffect(() => {
     const t = setInterval(load, 10000);
     return () => clearInterval(t);
@@ -1385,6 +1503,13 @@ function Kitchen() {
         >
           ✅ Completed ({doneAll.length})
         </button>
+        <button
+          type="button"
+          className={sound.on ? "btn" : "card"}
+          onClick={sound.toggle}
+        >
+          {sound.on ? "🔔 Sound on" : "🔕 Sound off"}
+        </button>
       </div>
       <p role="status">
         {msg ||
@@ -1432,6 +1557,13 @@ function Kitchen() {
                   onClick={() => printKot(o)}
                 >
                   🖨️ Print KOT
+                </button>
+                <button
+                  type="button"
+                  className="mt-1 w-full text-sm underline"
+                  onClick={() => printInvoice(o)}
+                >
+                  🧾 Invoice
                 </button>
                 {view === "active" && next[o.order_status] && (
                   <button
@@ -1611,6 +1743,7 @@ function Tracking() {
     "created_at",
   );
   const [now, setNow] = useState(Date.now());
+  const sound = useOrderBeep(rows.filter((o) => o.order_status === "pending").length);
   useEffect(() => {
     const t = setInterval(() => {
       load();
@@ -1630,6 +1763,13 @@ function Tracking() {
     Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60000));
   return (
     <>
+      <button
+        type="button"
+        className={`mb-3 ${sound.on ? "btn" : "card"}`}
+        onClick={sound.toggle}
+      >
+        {sound.on ? "🔔 Sound on" : "🔕 Sound off"}
+      </button>
       <p role="status">{msg}</p>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         {cols.map(([st, title, nextSt, btn]) => {
@@ -1713,6 +1853,422 @@ function Tracking() {
   );
 }
 
+const escHtml = (t: unknown) =>
+  String(t ?? "").replace(
+    /[&<>"]/g,
+    (c) =>
+      (({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }) as Record<string, string>)[c],
+  );
+
+async function printInvoice(o: Row) {
+  const w = window.open("", "_blank", "width=420,height=700");
+  if (!w) {
+    alert("Allow pop-ups to print the invoice.");
+    return;
+  }
+  w.document.write("<p style='font-family:sans-serif'>Preparing invoice…</p>");
+  const [st, inv, its] = await Promise.all([
+    supabase.from("restaurant_settings").select("*").limit(1).maybeSingle(),
+    supabase.rpc("get_invoice_no", { p_order: o.id }),
+    supabase
+      .from("food_order_items")
+      .select("food_name,quantity,unit_price,total_price")
+      .eq("order_id", o.id),
+  ]);
+  const shop: Row = st.data ?? {};
+  const invNo = (inv.data as string) || o.order_reference;
+  const sub = Number(o.subtotal);
+  const tax = Number(o.tax_amount);
+  const total = Number(o.total_amount);
+  const rate = sub ? Math.round((tax / sub) * 1000) / 10 : 0;
+  const cgst = Math.floor((tax * 100) / 2) / 100;
+  const sgst = Math.round((tax - cgst) * 100) / 100;
+  const money = (n: number) => `₹${n.toFixed(2)}`;
+  const isPos = String(o.delivery_address ?? "").startsWith("Walk-in");
+  const billTo = isPos
+    ? "Walk-in customer"
+    : `${o.profiles?.full_name ?? ""} ${o.profiles?.phone ?? ""}`;
+  const place = o.restaurant_tables?.table_number
+    ? `Table ${o.restaurant_tables.table_number}`
+    : (o.delivery_address ?? "");
+  const when = new Date(o.created_at).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const pay = `${o.payment_status === "paid" ? "PAID" : "PAYMENT PENDING"} (${o.payment_method === "cod" ? "Cash" : "UPI"})`;
+  const rows = (its.data ?? [])
+    .map(
+      (i: Row) =>
+        `<tr><td>${escHtml(i.food_name)}</td><td class="r">${escHtml(i.quantity)}</td><td class="r">${money(Number(i.unit_price))}</td><td class="r">${money(Number(i.total_price))}</td></tr>`,
+    )
+    .join("");
+  w.document.open();
+  w.document.write(`<!doctype html><html><head><title>Invoice ${escHtml(invNo)}</title><style>
+body{font-family:Arial,sans-serif;width:340px;margin:8px auto;color:#000;font-size:13px}
+h1{font-size:20px;text-align:center;margin:2px 0}h2{font-size:14px;text-align:center;margin:6px 0;letter-spacing:2px}
+p{margin:2px 0}.c{text-align:center}table{width:100%;border-collapse:collapse}th{text-align:left;border-bottom:1px solid #000;padding:3px 0}
+td{padding:3px 0}.r{text-align:right}hr{border:0;border-top:1px dashed #000;margin:6px 0}.t td{padding:2px 0}.big{font-size:16px;font-weight:bold}
+</style></head><body>
+<h1>${escHtml(shop.restaurant_name ?? "DineFlow")}</h1>
+${shop.address ? `<p class="c">${escHtml(shop.address)}</p>` : ""}
+${shop.phone ? `<p class="c">Phone: ${escHtml(shop.phone)}</p>` : ""}
+${shop.gstin ? `<p class="c"><b>GSTIN: ${escHtml(shop.gstin)}</b></p>` : ""}
+<h2>TAX INVOICE</h2><hr>
+<p>Invoice no: <b>${escHtml(invNo)}</b></p><p>Order: ${escHtml(o.order_reference)}</p><p>Date: ${escHtml(when)}</p>
+<p>Bill to: ${escHtml(billTo)}</p><p>${escHtml(place)}</p><hr>
+<table><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>${rows}</table><hr>
+<table class="t"><tr><td>Subtotal</td><td class="r">${money(sub)}</td></tr>
+<tr><td>CGST @ ${rate / 2}%</td><td class="r">${money(cgst)}</td></tr>
+<tr><td>SGST @ ${rate / 2}%</td><td class="r">${money(sgst)}</td></tr>
+<tr class="big"><td>TOTAL</td><td class="r">${money(total)}</td></tr></table><hr>
+<p>${escHtml(pay)}</p><p>Service: restaurant (SAC 9963)</p><hr>
+<p class="c">Thank you! Visit again.</p>
+</body></html>`);
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 300);
+}
+
+function POS() {
+  const [items, setItems] = useState<Row[]>([]);
+  const [tables, setTables] = useState<Row[]>([]);
+  const [search, setSearch] = useState("");
+  const [cat, setCat] = useState("");
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const [tableId, setTableId] = useState("");
+  const [method, setMethod] = useState<"" | "cash" | "upi">("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [done, setDone] = useState<Row | null>(null);
+  useEffect(() => {
+    supabase
+      .from("food_items")
+      .select("*, food_categories(category_name)")
+      .eq("availability", true)
+      .order("name")
+      .then(({ data }) => setItems(data ?? []));
+    supabase
+      .from("restaurant_tables")
+      .select("id,table_number")
+      .eq("is_active", true)
+      .order("table_number")
+      .then(({ data }) => setTables(data ?? []));
+  }, []);
+  const cats = [
+    ...new Set(items.map((i) => i.food_categories?.category_name).filter(Boolean)),
+  ];
+  const shown = items.filter(
+    (i) =>
+      i.name.toLowerCase().includes(search.toLowerCase()) &&
+      (!cat || i.food_categories?.category_name === cat),
+  );
+  const lines = items.filter((i) => cart[i.id]);
+  const sub = lines.reduce((t, i) => t + Number(i.price) * cart[i.id], 0);
+  const tax = Math.round(sub * 5) / 100;
+  const total = sub + tax;
+  const add = (id: string, by: number) =>
+    setCart((c) => {
+      const n = { ...c, [id]: Math.min(50, (c[id] ?? 0) + by) };
+      if (n[id] <= 0) delete n[id];
+      return n;
+    });
+  async function place(utr?: string) {
+    if (!lines.length || !method) return;
+    setBusy(true);
+    setMsg("");
+    const { data, error } = await supabase.rpc("place_pos_order", {
+      p_items: cart,
+      p_table: tableId || null,
+      p_method: method,
+      p_utr: method === "upi" ? utr : null,
+    });
+    if (error) {
+      setBusy(false);
+      return setMsg(
+        error.code === "23505" ? "That UPI reference was already used." : error.message,
+      );
+    }
+    const { data: order } = await supabase
+      .from("food_orders")
+      .select(
+        "*, profiles(full_name,phone), restaurant_tables(table_number), food_order_items(food_name,quantity)",
+      )
+      .eq("order_reference", data as string)
+      .maybeSingle();
+    setBusy(false);
+    setDone(order ?? { order_reference: data });
+    setCart({});
+    setMethod("");
+  }
+  if (done)
+    return (
+      <div className="card max-w-md space-y-3">
+        <p className="text-xl font-bold text-green-400">
+          ✅ Bill {done.order_reference} created
+        </p>
+        {done.total_amount && <p>Total ₹{done.total_amount}</p>}
+        <div className="flex flex-wrap gap-2">
+          {done.id && (
+            <button className="btn" onClick={() => printInvoice(done)}>
+              🧾 Print invoice
+            </button>
+          )}
+          {done.id && (
+            <button className="card" onClick={() => printKot(done)}>
+              🖨️ Print KOT
+            </button>
+          )}
+          <button className="card" onClick={() => setDone(null)}>
+            ➕ New bill
+          </button>
+        </div>
+      </div>
+    );
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+      <div>
+        <div className="mb-3 grid gap-2 sm:grid-cols-2">
+          <input
+            className="field"
+            placeholder="Search dishes"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select className="field" value={cat} onChange={(e) => setCat(e.target.value)}>
+            <option value="">All categories</option>
+            {cats.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+          {shown.map((i) => (
+            <button
+              key={i.id}
+              type="button"
+              className="card relative text-left !p-3"
+              onClick={() => add(i.id, 1)}
+            >
+              <b>{i.name}</b>
+              <p className="text-orange-300">₹{i.price}</p>
+              {cart[i.id] && (
+                <span className="absolute right-2 top-2 rounded-full bg-orange-500 px-2 text-sm font-bold text-stone-950">
+                  ×{cart[i.id]}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card h-fit space-y-2 lg:sticky lg:top-4">
+        <h2 className="!mt-0">Current bill</h2>
+        {!lines.length && <p className="text-stone-400">Tap dishes to add them.</p>}
+        {lines.map((i) => (
+          <p key={i.id} className="flex items-center gap-2">
+            <span className="mr-auto">{i.name}</span>
+            <button type="button" aria-label="Decrease" onClick={() => add(i.id, -1)}>−</button>
+            {cart[i.id]}
+            <button type="button" aria-label="Increase" onClick={() => add(i.id, 1)}>+</button>
+            <span className="w-16 text-right">₹{(Number(i.price) * cart[i.id]).toFixed(2)}</span>
+          </p>
+        ))}
+        <select className="field" aria-label="Table" value={tableId} onChange={(e) => setTableId(e.target.value)}>
+          <option value="">Walk-in / takeaway (no table)</option>
+          {tables.map((t) => (
+            <option key={t.id} value={t.id}>
+              Table {t.table_number}
+            </option>
+          ))}
+        </select>
+        <p>Subtotal ₹{sub.toFixed(2)}</p>
+        <p>GST 5% (CGST 2.5% + SGST 2.5%) ₹{tax.toFixed(2)}</p>
+        <p className="text-xl font-bold">Total ₹{total.toFixed(2)}</p>
+        {!!lines.length && (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className={method === "cash" ? "btn" : "card"} onClick={() => setMethod("cash")}>
+                💵 Cash
+              </button>
+              <button type="button" className={method === "upi" ? "btn" : "card"} onClick={() => setMethod("upi")}>
+                📲 UPI
+              </button>
+            </div>
+            {method === "cash" && (
+              <button type="button" className="btn w-full" disabled={busy} onClick={() => place()}>
+                {busy ? "Creating bill…" : `Take cash ₹${total.toFixed(2)} · create bill`}
+              </button>
+            )}
+            {method === "upi" && (
+              <UpiPay amount={total} busy={busy} onSubmit={(utr) => place(utr)} />
+            )}
+          </>
+        )}
+        {msg && (
+          <p role="alert" className="text-red-400">
+            {msg}
+          </p>
+        )}
+        {!!lines.length && (
+          <button type="button" className="text-sm underline" onClick={() => setCart({})}>
+            Clear bill
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Settings() {
+  const [row, setRow] = useState<Row | null>(null);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    supabase
+      .from("restaurant_settings")
+      .select("*")
+      .limit(1)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        setRow(data);
+        if (error) setMsg(error.message);
+      });
+  }, []);
+  async function save(e: FormEvent<HTMLFormElement>) {
+    const v = values(e);
+    if (!row) return;
+    setBusy(true);
+    const { error } = await supabase
+      .from("restaurant_settings")
+      .update({
+        restaurant_name: v.restaurant_name.trim() || "DineFlow",
+        address: v.address.trim() || null,
+        phone: v.phone.trim() || null,
+        gstin: v.gstin.trim().toUpperCase() || null,
+      })
+      .eq("id", row.id);
+    setBusy(false);
+    setMsg(error ? error.message : "Saved. New invoices will use these details.");
+  }
+  if (!row) return <p>{msg || "Loading…"}</p>;
+  return (
+    <form key={row.id} onSubmit={save} className="card max-w-lg space-y-3">
+      <h2 className="!mt-0">Billing details (printed on invoices)</h2>
+      <label className="block text-sm">
+        Restaurant name
+        <input name="restaurant_name" className="field mt-1" defaultValue={row.restaurant_name} required />
+      </label>
+      <label className="block text-sm">
+        Address
+        <textarea name="address" rows={2} className="field mt-1" defaultValue={row.address ?? ""} />
+      </label>
+      <label className="block text-sm">
+        Phone
+        <input name="phone" className="field mt-1" defaultValue={row.phone ?? ""} />
+      </label>
+      <label className="block text-sm">
+        GSTIN
+        <input
+          name="gstin"
+          className="field mt-1 uppercase"
+          defaultValue={row.gstin ?? ""}
+          maxLength={15}
+          pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z]Z[0-9A-Za-z]"
+          title="15-character GSTIN, for example 29ABCDE1234F1Z5"
+          placeholder="15-character GSTIN"
+        />
+      </label>
+      <p className="text-xs text-stone-400">
+        Orders are charged 5% GST, shown on invoices as 2.5% CGST + 2.5% SGST.
+        The rate is set in the database functions.
+      </p>
+      <button className="btn w-full" disabled={busy}>
+        {busy ? "Saving…" : "Save details"}
+      </button>
+      <p role="status">{msg}</p>
+    </form>
+  );
+}
+
+function beep() {
+  try {
+    const Ctx =
+      window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = "sine";
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.25, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.7);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.7);
+    setTimeout(() => ctx.close(), 900);
+  } catch {
+    /* no sound available */
+  }
+}
+
+// Plays a beep when the number of new (pending) orders goes up. Stays off until the admin turns it on.
+function useOrderBeep(count: number) {
+  const [on, setOn] = useState(() => localStorage.getItem("kitchenSound") === "1");
+  const prev = useRef<number | null>(null);
+  useEffect(() => {
+    if (prev.current !== null && count > prev.current && on) beep();
+    prev.current = count;
+  }, [count, on]);
+  const toggle = () => {
+    const next = !on;
+    setOn(next);
+    localStorage.setItem("kitchenSound", next ? "1" : "0");
+    if (next) beep();
+  };
+  return { on, toggle };
+}
+
+async function printTableQrs(tables: Row[]) {
+  const w = window.open("", "_blank", "width=900,height=700");
+  if (!w) {
+    alert("Allow pop-ups to print the QR codes.");
+    return;
+  }
+  w.document.write("<p style='font-family:sans-serif'>Preparing QR codes…</p>");
+  const { data: st } = await supabase
+    .from("restaurant_settings")
+    .select("restaurant_name")
+    .limit(1)
+    .maybeSingle();
+  const name = st?.restaurant_name ?? "DineFlow";
+  const origin = window.location.origin;
+  const cards = await Promise.all(
+    tables.map(async (t) => {
+      const img = await QRCode.toDataURL(`${origin}/menu?table=${t.id}`, {
+        width: 360,
+        margin: 1,
+        errorCorrectionLevel: "M",
+      });
+      return `<div class="c"><p class="n">${escHtml(name)}</p><h2>Table ${escHtml(t.table_number)}</h2><img src="${img}" alt="QR code for table ${escHtml(t.table_number)}"><p>Scan to see the menu and order</p></div>`;
+    }),
+  );
+  w.document.open();
+  w.document.write(`<!doctype html><html><head><title>Table QR codes</title><style>
+body{font-family:Arial,sans-serif;margin:16px;color:#000}
+.g{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+.c{border:2px dashed #000;padding:14px;text-align:center;page-break-inside:avoid}
+h2{margin:4px 0;font-size:30px}.n{margin:0;font-weight:bold;letter-spacing:2px}img{width:250px;height:250px}p{margin:4px 0}
+@media print{body{margin:0}}
+</style></head><body><div class="g">${cards.join("")}</div></body></html>`);
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 500);
+}
+
 function Orders() {
   const { rows, msg, run } = useRows(
     "food_orders",
@@ -1762,6 +2318,13 @@ function Orders() {
                 onClick={() => printKot(o)}
               >
                 🖨️ Print KOT
+              </button>
+              <button
+                type="button"
+                className="text-sm underline"
+                onClick={() => printInvoice(o)}
+              >
+                🧾 Invoice
               </button>
               {open &&
                 (o.order_status === "ready" && cashDue ? (
