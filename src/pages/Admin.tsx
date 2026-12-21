@@ -2416,6 +2416,20 @@ function Employees() {
   }
   const update = (id: string, v: Row) =>
     run(supabase.from("staff").update(v).eq("id", id));
+  const [editing, setEditing] = useState("");
+  async function manage(body: Row, done: string) {
+    setBusy(true);
+    const { error } = await supabase.functions.invoke("staff", { body });
+    setBusy(false);
+    setMsg(
+      error
+        ? ((await (error as any).context?.json?.().catch(() => null))?.error ??
+            error.message)
+        : done,
+    );
+    if (!error) setEditing("");
+    load();
+  }
   return (
     <>
       <form onSubmit={add} className="card mb-4 grid gap-2 sm:grid-cols-3">
@@ -2444,7 +2458,34 @@ function Employees() {
             <button onClick={() => update(r.id, { is_active: !r.is_active })}>
               {r.is_active ? "Disable" : "Enable"}
             </button>
+            <button onClick={() => setEditing(editing === r.id ? "" : r.id)}>
+              ✏️ Edit
+            </button>
+            <button
+              className="text-red-400"
+              disabled={busy}
+              onClick={() =>
+                confirm(`Delete employee ${r.full_name}?`) &&
+                manage({ action: "delete", id: r.id }, "Employee deleted.")
+              }
+            >
+              🗑️ Delete
+            </button>
           </div>
+          {editing === r.id && (
+            <form
+              className="mt-2 grid gap-2 sm:grid-cols-3"
+              onSubmit={(e) =>
+                manage({ ...values(e), action: "edit", id: r.id }, "Employee updated.")
+              }
+            >
+              <input name="full_name" className="field" aria-label="Employee name" defaultValue={r.full_name} required />
+              <input name="password" type="password" className="field" placeholder="New password (leave blank to keep)" autoComplete="new-password" minLength={8} />
+              <button className="btn" disabled={busy}>
+                Save
+              </button>
+            </form>
+          )}
           <div className="mt-2 flex flex-wrap gap-4">
             {SECTIONS.map((s) => (
               <label key={s}>
