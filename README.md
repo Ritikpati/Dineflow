@@ -10,4 +10,4 @@ Needs Node 22, Git, and GitHub, Supabase and Vercel accounts.
 6. `git init && git add . && git commit -m "Phase 1" && git branch -M main`, then `git remote add origin YOUR_REPO_URL && git push -u origin main`
 7. In Vercel: Add New Project, import the repo (Vite preset), add the two VITE_ variables, Deploy. Later pushes deploy automatically.
 
-Never put the service role key in Vercel or in any VITE_ variable.
+Never put the service role key in Vercel or in any VITE_ variable. 
