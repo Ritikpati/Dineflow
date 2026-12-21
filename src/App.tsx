@@ -4,6 +4,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-r
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './services/supabase'
 import Logo from './components/Logo'
+import InstallApp from './components/InstallApp'
 import Book from './pages/Book'
 import Home from './pages/Home'
 import Menu from './pages/Menu'
@@ -36,6 +37,7 @@ export default function App() {
   if (session === undefined) return <p className="p-6">Loading…</p>
   return (
     <>
+      {pathname === '/' && <InstallApp />}
       {!bare && !customerArea && window.location.pathname !== '/admin' && <nav className="flex flex-wrap items-center gap-4 border-b border-stone-700 p-4">
         <Link to="/" className="mr-auto"><Logo /></Link>
         {session ? <>
