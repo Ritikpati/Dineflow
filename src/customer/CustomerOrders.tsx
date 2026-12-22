@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import RateOrder from './RateOrder'
 import { Badge, Empty, Icon, LiveDot, OrderTracker, PageHead, Skeletons, rise } from './ui'
 import { fmtStamp, isActiveOrder, money, orderKind, payInfo, useOrders, type CustomerCtx } from './shared'
 
@@ -62,6 +63,7 @@ export default function CustomerOrders() {
                   </dl>
                   {o.delivery_address && <p className="mt-3 text-sm text-stone-400"><span className="text-stone-500">Deliver to:</span> {o.delivery_address}</p>}
                 </div>
+                {o.order_status === 'served' && <RateOrder orderId={o.id} />}
               </article>
             )
           })}

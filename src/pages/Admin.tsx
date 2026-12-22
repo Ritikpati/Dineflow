@@ -1,3 +1,4 @@
+import DailyReport from "./DailyReport";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import QRCode from "qrcode";
 import { remember, supabase } from "../services/supabase";
@@ -235,6 +236,7 @@ export default function Admin() {
           {[
             ["Overview", "📊"],
             ["Payments", "💳"],
+            ["Report", "📅"],
             ["Orders", "🧾"],
             ["Kitchen", "👨‍🍳"],
             ["Floor", "🗺️"],
@@ -267,6 +269,8 @@ export default function Admin() {
           <h1 className="mb-4">{tab}</h1>
           {tab === "Overview" ? (
             <Overview />
+          ) : tab === "Report" ? (
+            <DailyReport />
           ) : tab === "Payments" ? (
             <Payments />
           ) : tab === "Orders" ? (
@@ -1941,7 +1945,7 @@ ${shop.gstin ? `<p class="c"><b>GSTIN: ${escHtml(shop.gstin)}</b></p>` : ""}
 <p>Invoice no: <b>${escHtml(invNo)}</b></p><p>Order: ${escHtml(o.order_reference)}</p><p>Date: ${escHtml(when)}</p>
 <p>Bill to: ${escHtml(billTo)}</p><p>${escHtml(place)}</p><hr>
 <table><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>${rows}</table><hr>
-<table class="t"><tr><td>Subtotal</td><td class="r">${money(sub)}</td></tr>
+<table class="t">${Number(o.discount) ? `<tr><td>Discount (already deducted)</td><td class="r">${money(Number(o.discount))}</td></tr>` : ""}<tr><td>Subtotal</td><td class="r">${money(sub)}</td></tr>
 <tr><td>CGST @ ${rate / 2}%</td><td class="r">${money(cgst)}</td></tr>
 <tr><td>SGST @ ${rate / 2}%</td><td class="r">${money(sgst)}</td></tr>
 <tr class="big"><td>TOTAL</td><td class="r">${money(total)}</td></tr></table><hr>

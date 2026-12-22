@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import Coupon from '../components/Coupon'
 import UpiPay from '../components/UpiPay'
 import { supabase } from '../services/supabase'
 import { useOrderHours } from '../services/orderHours'
@@ -32,6 +33,7 @@ export default function Menu() {
     return next
   })
   const [status, setStatus] = useState('')
+  const [off, setOff] = useState(0)
   const [placed, setPlaced] = useState<{ ref: string; paid: boolean } | null>(null)
   useEffect(() => {
     if (!placed || placed.paid) return
@@ -101,9 +103,10 @@ export default function Menu() {
   const shown = items.filter(i => i.name.toLowerCase().includes(search.toLowerCase()) && (!category || i.food_categories.category_name === category))
   if (sort) shown.sort((a, b) => (sort === 'low' ? a.price - b.price : b.price - a.price))
   const inCart = items.filter(i => cart[i.id])
-  const subtotal = inCart.reduce((s, i) => s + i.price * cart[i.id], 0)
+  const gross = inCart.reduce((s, i) => s + i.price * cart[i.id], 0)
+  const subtotal = gross - Math.round(gross * off) / 100
   const tax = subtotal * 0.05
-  const nowTotal = orderNowItem ? orderNowItem.price * qty * 1.05 : 0
+  const nowTotal = orderNowItem ? orderNowItem.price * qty * (1 - off / 100) * 1.05 : 0
   return (
     <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-fixed bg-center p-4 lg:-mx-8 lg:px-8" style={{ backgroundImage: "linear-gradient(#0c0a09b3,#0c0a09d9), url('/menu-bg.jpg')" }}>
       <Link to="/customer/dashboard" className="mb-3 inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold text-amber-100 hover:border-orange-400/70 hover:bg-orange-500/10">← Back to Dashboard</Link>
@@ -122,6 +125,7 @@ export default function Menu() {
       </div>
       {mode === 'dineout' && <p className="my-3"><Link to="/book" className="underline">Book a table for later</Link></p>}
       {mode === 'dineout' && scanned && <p role="status" className="card my-3 flex flex-wrap items-center gap-3 border-green-500 text-green-300">📍 Ordering for <b>Table {scanned.table_number}</b><button type="button" className="underline" onClick={() => { localStorage.removeItem('dineflow_table'); setSavedTable('') }}>Not your table?</button></p>}
+      <Coupon off={off} setOff={setOff} refresh={`${placed?.ref} ${orderNowItem?.id}`} />
       {!hours.open && <p role="status" className="card my-3 border-amber-500 text-amber-300">🕒 {hours.message} You can still browse the menu.</p>}
       <div className="my-4 flex flex-wrap gap-2">
         <input className="field min-w-0 flex-1" placeholder="Search dishes" aria-label="Search dishes" value={search} onChange={e => setSearch(e.target.value)} />
