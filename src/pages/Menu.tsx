@@ -7,6 +7,7 @@ import { useOrderHours } from '../services/orderHours'
 
 type Food = { id: string; name: string; description: string | null; price: number; image_url: string | null; food_categories: { category_name: string } }
 type TableRow = { id: string; table_number: number }
+const icons: Record<string, string> = { 'North Indian': '🍛', 'South Indian': '🥞', Chinese: '🍜', Biryani: '🍲', Desserts: '🍰', Beverages: '☕' }
 
 export default function Menu() {
   const hours = useOrderHours()
@@ -17,6 +18,8 @@ export default function Menu() {
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
   const [category, setCategory] = useState('')
   const [sort, setSort] = useState('')
+  const [favs, setFavs] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('favs') || '[]') } catch { return [] } })
+  useEffect(() => localStorage.setItem('favs', JSON.stringify(favs)), [favs])
   const [cart, setCart] = useState<Record<string, number>>(() => { try { return JSON.parse(localStorage.getItem('cart') || '{}') } catch { return {} } })
   useEffect(() => {
     supabase.from('food_items').select('*, food_categories(category_name)').eq('availability', true).order('name')
@@ -118,35 +121,45 @@ export default function Menu() {
       {mode === 'dineout' && <p className="my-3"><Link to="/book" className="underline">Book a table for later</Link></p>}
       {mode === 'dineout' && scanned && <p role="status" className="card my-3 flex flex-wrap items-center gap-3 border-green-500 text-green-300">📍 Ordering for <b>Table {scanned.table_number}</b><button type="button" className="underline" onClick={() => { localStorage.removeItem('dineflow_table'); setSavedTable('') }}>Not your table?</button></p>}
       {!hours.open && <p role="status" className="card my-3 border-amber-500 text-amber-300">🕒 {hours.message} You can still browse the menu.</p>}
-      <div className="my-4 grid gap-2 sm:grid-cols-3">
-        <input className="field" placeholder="Search dishes" value={search} onChange={e => setSearch(e.target.value)} />
-        <select className="field" value={category} onChange={e => setCategory(e.target.value)}>
-          <option value="">All categories</option>
-          {[...new Set(items.map(i => i.food_categories.category_name))].map(c => <option key={c}>{c}</option>)}
+      <div className="my-4 flex flex-wrap gap-2">
+        <input className="field min-w-0 flex-1" placeholder="Search dishes" aria-label="Search dishes" value={search} onChange={e => setSearch(e.target.value)} />
+        <select className="field !w-auto" aria-label="Sort dishes" value={sort} onChange={e => setSort(e.target.value)}>
+          <option value="">Sort by: Name</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option>
         </select>
-        <select className="field" value={sort} onChange={e => setSort(e.target.value)}>
-          <option value="">Sort by name</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option>
-        </select>
+      </div>
+      <div className="mb-4 flex gap-3 overflow-x-auto pb-1">
+        {['', ...new Set(items.map(i => i.food_categories.category_name))].map(c => (
+          <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}
+            className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold ${category === c ? 'border-orange-400 bg-orange-500 text-white' : 'border-white/10 bg-stone-900 text-stone-200'}`}>
+            <span aria-hidden="true">{c ? icons[c] ?? '🍽️' : '▦'}</span> {c || 'All'}
+          </button>
+        ))}
       </div>
       <p>{note || (!shown.length && 'No dishes match.')}</p>
       <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {shown.map(i => (
-          <div key={i.id} className="card group flex flex-col !p-3 text-sm">
+          <div key={i.id} className="card group flex flex-col !border-orange-500/30 !bg-stone-900/95 !p-2 text-sm">
             <div className="relative mb-2 h-36 overflow-hidden rounded-lg bg-stone-700/60">
               <span className="absolute inset-0 flex items-center justify-center text-4xl opacity-40" aria-hidden="true">🍽️</span>
               <img src={i.image_url || `/dishes/${i.name.toLowerCase().replace(/ /g, '-')}.jpg`} alt={i.name} className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-110" onError={e => { e.currentTarget.style.display = 'none' }} />
-              <span className="absolute right-2 top-2 rounded-full bg-black/75 px-3 py-1 font-bold text-orange-300 backdrop-blur">₹{i.price}</span>
-            </div>
-            <b className="text-base">{i.name}</b>
-            <span className="my-1 w-fit rounded-full bg-orange-500/15 px-2 py-0.5 text-xs text-orange-300">{i.food_categories.category_name}</span>
-            <details className="mb-2 text-stone-300"><summary className="cursor-pointer">Details</summary>{i.description}</details>
-            {mode === 'food' ? (
-              <button onClick={() => change(i.id, 1)} disabled={!hours.open} className={cart[i.id] ? 'btn mt-auto !bg-green-600' : 'btn mt-auto'}>
-                {cart[i.id] ? `✓ Added (${cart[i.id]})` : 'Add to cart'}
+              <button type="button" aria-label={`Favourite ${i.name}`} aria-pressed={favs.includes(i.id)}
+                onClick={() => setFavs(f => f.includes(i.id) ? f.filter(x => x !== i.id) : [...f, i.id])}
+                className={`absolute right-2 top-2 h-9 w-9 rounded-full bg-black/70 text-xl ${favs.includes(i.id) ? 'text-red-500' : 'text-white'}`}>
+                {favs.includes(i.id) ? '♥' : '♡'}
               </button>
-            ) : (
-              <button onClick={() => openOrderNow(i)} disabled={!hours.open} className="btn mt-auto !bg-orange-800">Order at table</button>
-            )}
+            </div>
+            <b className="text-base text-white">{i.name}</b>
+            <span className="my-1 w-fit rounded-md bg-orange-500/15 px-2 py-0.5 text-xs text-orange-200">{i.food_categories.category_name}</span>
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
+              <b className="text-lg text-white">₹{i.price}</b>
+              {mode === 'food' ? (
+                <button onClick={() => change(i.id, 1)} disabled={!hours.open} className={cart[i.id] ? 'btn !bg-green-600 !px-3' : 'btn !px-3'}>
+                  {cart[i.id] ? `✓ Added (${cart[i.id]})` : 'Add to Cart'}
+                </button>
+              ) : (
+                <button onClick={() => openOrderNow(i)} disabled={!hours.open} className="btn !px-3">Order at table</button>
+              )}
+            </div>
           </div>
         ))}
       </div>
