@@ -10,6 +10,8 @@ type TableRow = { id: string; table_number: number }
 
 export default function Menu() {
   const hours = useOrderHours()
+  // Food = delivery through the cart, Dineout = eat at a table. A scanned table QR starts on Dineout.
+  const [mode, setMode] = useState<'food' | 'dineout'>(() => localStorage.getItem('dineflow_table') ? 'dineout' : 'food')
   const [items, setItems] = useState<Food[]>([])
   const [note, setNote] = useState('Loading menu…')
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '')
@@ -103,7 +105,18 @@ export default function Menu() {
     <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-fixed bg-center p-4 lg:-mx-8 lg:px-8" style={{ backgroundImage: "linear-gradient(#0c0a09b3,#0c0a09d9), url('/menu-bg.jpg')" }}>
       <Link to="/customer/dashboard" className="mb-3 inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold text-amber-100 hover:border-orange-400/70 hover:bg-orange-500/10">← Back to Dashboard</Link>
       <h1>Menu</h1>
-      {scanned && <p role="status" className="card my-3 flex flex-wrap items-center gap-3 border-green-500 text-green-300">📍 Ordering for <b>Table {scanned.table_number}</b><button type="button" className="underline" onClick={() => { localStorage.removeItem('dineflow_table'); setSavedTable('') }}>Not your table?</button></p>}
+      <div className="my-3 grid max-w-md grid-cols-2 gap-2" role="group" aria-label="How do you want to eat?">
+        {([['food', '🍔', 'Food', 'Delivered to you'], ['dineout', '🍽️', 'Dineout', 'Eat at the restaurant']] as const).map(([key, icon, title, hint]) => (
+          <button key={key} type="button" aria-pressed={mode === key} onClick={() => setMode(key)}
+            className={`rounded-2xl border p-3 text-center ${mode === key ? 'border-orange-400 bg-orange-500/20 text-amber-100' : 'border-white/15 bg-black/40 text-stone-300'}`}>
+            <span className="block text-3xl" aria-hidden="true">{icon}</span>
+            <b className="block">{title}</b>
+            <span className="text-xs">{hint}</span>
+          </button>
+        ))}
+      </div>
+      {mode === 'dineout' && <p className="my-3"><Link to="/book" className="underline">Book a table for later</Link></p>}
+      {mode === 'dineout' && scanned && <p role="status" className="card my-3 flex flex-wrap items-center gap-3 border-green-500 text-green-300">📍 Ordering for <b>Table {scanned.table_number}</b><button type="button" className="underline" onClick={() => { localStorage.removeItem('dineflow_table'); setSavedTable('') }}>Not your table?</button></p>}
       {!hours.open && <p role="status" className="card my-3 border-amber-500 text-amber-300">🕒 {hours.message} You can still browse the menu.</p>}
       <div className="my-4 grid gap-2 sm:grid-cols-3">
         <input className="field" placeholder="Search dishes" value={search} onChange={e => setSearch(e.target.value)} />
@@ -127,19 +140,17 @@ export default function Menu() {
             <b className="text-base">{i.name}</b>
             <span className="my-1 w-fit rounded-full bg-orange-500/15 px-2 py-0.5 text-xs text-orange-300">{i.food_categories.category_name}</span>
             <details className="mb-2 text-stone-300"><summary className="cursor-pointer">Details</summary>{i.description}</details>
-            <div className="mt-auto grid grid-cols-2 gap-2">
-              <button
-                onClick={() => change(i.id, 1)}
-                disabled={!hours.open}
-                className={cart[i.id] ? 'btn !bg-green-600' : 'btn'}
-              >
+            {mode === 'food' ? (
+              <button onClick={() => change(i.id, 1)} disabled={!hours.open} className={cart[i.id] ? 'btn mt-auto !bg-green-600' : 'btn mt-auto'}>
                 {cart[i.id] ? `✓ Added (${cart[i.id]})` : 'Add to cart'}
               </button>
-              <button onClick={() => openOrderNow(i)} disabled={!hours.open} className="btn !bg-orange-800">Order now</button>
-            </div>
+            ) : (
+              <button onClick={() => openOrderNow(i)} disabled={!hours.open} className="btn mt-auto !bg-orange-800">Order at table</button>
+            )}
           </div>
         ))}
       </div>
+      {mode === 'food' && <>
       <h2>Your cart</h2>
       {!inCart.length ? <p>Your cart is empty.</p> : <div className="card">
         {inCart.map(i => (
@@ -162,6 +173,7 @@ export default function Menu() {
           <button className="btn" disabled={busy || address.trim().length < 10} onClick={cash}>Place order, pay ₹{(subtotal + tax).toFixed(2)} in cash</button>
         </div>}
       </div>}
+      </>}
       {placed && (placed.paid
         ? <p role="status" className="card my-3 border-green-500 text-green-400">✅ Payment successful. Order {placed.ref} is confirmed.</p>
         : <p role="status" className="card my-3 text-orange-300">⏳ Order {placed.ref} received. Waiting for payment confirmation…</p>)}
