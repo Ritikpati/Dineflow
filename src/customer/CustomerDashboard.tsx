@@ -12,7 +12,7 @@ type Dish = { id: string; name: string; price: number; image_url: string | null 
 
 // Display-only promo cards (there is no discount logic in the database). Edit the text/links here.
 const OFFERS = [
-  { title: 'Get 20% OFF', text: 'on your next order', cta: 'Order Now', to: '/menu', img: '/dishes/chicken-biryani.jpg', tag: '20%\nOFF' },
+  { title: 'Get 20% OFF', text: 'Use code SAVE20', cta: 'Order Now', to: '/menu', img: '/dishes/chicken-biryani.jpg', tag: '20%\nOFF' },
   { title: 'Free Dessert', text: 'on table booking', cta: 'Book Now', to: '/book', img: '/dishes/gulab-jamun.jpg', tag: '' },
 ] as const
 

@@ -1,0 +1,277 @@
+diff --git a/src/components/Coupon.tsx b/src/components/Coupon.tsx
+new file mode 100644
+index 0000000..7f80837
+--- /dev/null
++++ b/src/components/Coupon.tsx
+@@ -0,0 +1,21 @@
++import { useEffect, useState } from 'react'
++import { supabase } from '../services/supabase'
++
++export default function Coupon({ off, setOff, refresh }: { off: number; setOff: (n: number) => void; refresh: unknown }) {
++  const [code, setCode] = useState('')
++  const [msg, setMsg] = useState('')
++  useEffect(() => { supabase.rpc('claim_coupon').then(({ data }) => setOff(Number(data) || 0)) }, [refresh])
++  async function apply() {
++    const { data, error } = await supabase.rpc('claim_coupon', { p_code: code })
++    setMsg(error ? error.message : '')
++    if (!error) setOff(Number(data))
++  }
++  if (off) return <p role="status" className="card my-3 border-green-500 text-green-300">🎉 {off}% off will apply to your next order.</p>
++  return (
++    <div className="my-3 flex max-w-md flex-wrap gap-2">
++      <input className="field min-w-0 flex-1" placeholder="Coupon code (try SAVE20)" aria-label="Coupon code" value={code} onChange={e => setCode(e.target.value)} />
++      <button type="button" className="btn" disabled={!code.trim()} onClick={apply}>Apply</button>
++      <p role="alert" className="w-full text-red-300">{msg}</p>
++    </div>
++  )
++}
+diff --git a/src/customer/CustomerOrders.tsx b/src/customer/CustomerOrders.tsx
+index f9935f1..e492581 100644
+--- a/src/customer/CustomerOrders.tsx
++++ b/src/customer/CustomerOrders.tsx
+@@ -1,5 +1,6 @@
+ import { useState } from 'react'
+ import { useOutletContext } from 'react-router-dom'
++import RateOrder from './RateOrder'
+ import { Badge, Empty, Icon, LiveDot, OrderTracker, PageHead, Skeletons, rise } from './ui'
+ import { fmtStamp, isActiveOrder, money, orderKind, payInfo, useOrders, type CustomerCtx } from './shared'
+ 
+@@ -62,6 +63,7 @@ export default function CustomerOrders() {
+                   </dl>
+                   {o.delivery_address && <p className="mt-3 text-sm text-stone-400"><span className="text-stone-500">Deliver to:</span> {o.delivery_address}</p>}
+                 </div>
++                {o.order_status === 'served' && <RateOrder orderId={o.id} />}
+               </article>
+             )
+           })}
+diff --git a/src/customer/RateOrder.tsx b/src/customer/RateOrder.tsx
+new file mode 100644
+index 0000000..35c6aee
+--- /dev/null
++++ b/src/customer/RateOrder.tsx
+@@ -0,0 +1,34 @@
++import { useEffect, useState } from 'react'
++import { supabase } from '../services/supabase'
++
++export default function RateOrder({ orderId }: { orderId: string }) {
++  const [items, setItems] = useState<{ food_item_id: string; food_name: string }[]>([])
++  const [stars, setStars] = useState<Record<string, number>>({})
++  const [msg, setMsg] = useState('')
++  useEffect(() => {
++    supabase.from('food_order_items').select('food_item_id,food_name').eq('order_id', orderId)
++      .then(({ data }) => setItems((data ?? []).filter(i => i.food_item_id)))
++    supabase.from('ratings').select('food_item_id,stars').eq('order_id', orderId)
++      .then(({ data }) => setStars(Object.fromEntries((data ?? []).map(r => [r.food_item_id, r.stars]))))
++  }, [orderId])
++  async function rate(id: string, n: number) {
++    const { error } = await supabase.from('ratings').insert({ order_id: orderId, food_item_id: id, stars: n })
++    if (error) return setMsg(error.message)
++    setStars(s => ({ ...s, [id]: n }))
++  }
++  return (
++    <div className="border-t border-white/5 p-5 text-sm">
++      <p className="mb-2 text-stone-400">Rate your dishes</p>
++      {items.map(i => (
++        <div key={i.food_item_id} className="flex items-center justify-between gap-3">
++          <span>{i.food_name}</span>
++          <span>{[1, 2, 3, 4, 5].map(n => (
++            <button key={n} aria-label={`${n} stars for ${i.food_name}`} disabled={!!stars[i.food_item_id]} onClick={() => rate(i.food_item_id, n)}
++              className={`p-1 text-xl ${n <= (stars[i.food_item_id] ?? 0) ? 'text-amber-400' : 'text-stone-600'}`}>★</button>
++          ))}</span>
++        </div>
++      ))}
++      <p role="alert" className="text-red-300">{msg}</p>
++    </div>
++  )
++}
+diff --git a/src/pages/Admin.tsx b/src/pages/Admin.tsx
+index 4896d74..15af56d 100644
+--- a/src/pages/Admin.tsx
++++ b/src/pages/Admin.tsx
+@@ -1,3 +1,4 @@
++import DailyReport from "./DailyReport";
+ import { useEffect, useRef, useState, type FormEvent } from "react";
+ import QRCode from "qrcode";
+ import { remember, supabase } from "../services/supabase";
+@@ -235,6 +236,7 @@ export default function Admin() {
+           {[
+             ["Overview", "📊"],
+             ["Payments", "💳"],
++            ["Report", "📅"],
+             ["Orders", "🧾"],
+             ["Kitchen", "👨‍🍳"],
+             ["Floor", "🗺️"],
+@@ -267,6 +269,8 @@ export default function Admin() {
+           <h1 className="mb-4">{tab}</h1>
+           {tab === "Overview" ? (
+             <Overview />
++          ) : tab === "Report" ? (
++            <DailyReport />
+           ) : tab === "Payments" ? (
+             <Payments />
+           ) : tab === "Orders" ? (
+@@ -1941,7 +1945,7 @@ ${shop.gstin ? `<p class="c"><b>GSTIN: ${escHtml(shop.gstin)}</b></p>` : ""}
+ <p>Invoice no: <b>${escHtml(invNo)}</b></p><p>Order: ${escHtml(o.order_reference)}</p><p>Date: ${escHtml(when)}</p>
+ <p>Bill to: ${escHtml(billTo)}</p><p>${escHtml(place)}</p><hr>
+ <table><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>${rows}</table><hr>
+-<table class="t"><tr><td>Subtotal</td><td class="r">${money(sub)}</td></tr>
++<table class="t">${Number(o.discount) ? `<tr><td>Discount (already deducted)</td><td class="r">${money(Number(o.discount))}</td></tr>` : ""}<tr><td>Subtotal</td><td class="r">${money(sub)}</td></tr>
+ <tr><td>CGST @ ${rate / 2}%</td><td class="r">${money(cgst)}</td></tr>
+ <tr><td>SGST @ ${rate / 2}%</td><td class="r">${money(sgst)}</td></tr>
+ <tr class="big"><td>TOTAL</td><td class="r">${money(total)}</td></tr></table><hr>
+diff --git a/src/pages/DailyReport.tsx b/src/pages/DailyReport.tsx
+new file mode 100644
+index 0000000..58c22b8
+--- /dev/null
++++ b/src/pages/DailyReport.tsx
+@@ -0,0 +1,44 @@
++import { useEffect, useState } from 'react'
++import { supabase } from '../services/supabase'
++
++const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
++const sum = (rows: any[], key: string) => rows.reduce((t, r) => t + Number(r[key]), 0)
++
++export default function DailyReport() {
++  const [day, setDay] = useState(today)
++  const [lines, setLines] = useState<[string, number][]>([])
++  const [msg, setMsg] = useState('')
++  useEffect(() => {
++    if (!day) return
++    const from = new Date(`${day}T00:00:00+05:30`)
++    const to = new Date(from.getTime() + 86400000)
++    const get = (table: string, cols: string) => supabase.from(table).select(cols).gte('created_at', from.toISOString()).lt('created_at', to.toISOString())
++    setMsg('Loading…')
++    setLines([])
++    Promise.all([
++      get('food_orders', 'total_amount,tax_amount,discount,payment_method,payment_status,order_status'),
++      get('payments', 'amount,payment_status,booking_id'),
++      get('refunds', 'refund_amount,refund_status'),
++    ]).then(([o, p, r]) => {
++      const error = o.error || p.error || r.error
++      if (error) return setMsg(error.message)
++      const orders = (o.data as any[]).filter(x => x.order_status !== 'cancelled')
++      const paid = orders.filter(x => x.payment_status === 'paid')
++      const cash = sum(paid.filter(x => x.payment_method === 'cod'), 'total_amount')
++      const upi = sum(paid.filter(x => x.payment_method !== 'cod'), 'total_amount')
++      const tables = sum((p.data as any[]).filter(x => x.booking_id && x.payment_status === 'paid'), 'amount')
++      const refunds = sum((r.data as any[]).filter(x => x.refund_status !== 'failed'), 'refund_amount')
++      setLines([['Cash (food)', cash], ['UPI (food)', upi], ['Table booking payments', tables], ['Refunds', -refunds],
++        ['Net total', cash + upi + tables - refunds], ['GST in paid food orders', sum(paid, 'tax_amount')],
++        ['Discounts given', sum(paid, 'discount')], ['Not yet paid', sum(orders.filter(x => x.payment_status !== 'paid'), 'total_amount')]])
++      setMsg('')
++    })
++  }, [day])
++  return (
++    <div className="card max-w-md">
++      <input type="date" className="field" aria-label="Report date" value={day} onChange={e => setDay(e.target.value)} />
++      <p role="status">{msg}</p>
++      {lines.map(([name, v]) => <p key={name} className="flex justify-between border-b border-stone-700 py-2"><span>{name}</span><b>₹{v.toFixed(2)}</b></p>)}
++    </div>
++  )
++}
+diff --git a/src/pages/Menu.tsx b/src/pages/Menu.tsx
+index c59a33f..d7eee3e 100644
+--- a/src/pages/Menu.tsx
++++ b/src/pages/Menu.tsx
+@@ -1,5 +1,6 @@
+ import { useEffect, useState } from 'react'
+ import { Link } from 'react-router-dom'
++import Coupon from '../components/Coupon'
+ import UpiPay from '../components/UpiPay'
+ import { supabase } from '../services/supabase'
+ import { useOrderHours } from '../services/orderHours'
+@@ -32,6 +33,7 @@ export default function Menu() {
+     return next
+   })
+   const [status, setStatus] = useState('')
++  const [off, setOff] = useState(0)
+   const [placed, setPlaced] = useState<{ ref: string; paid: boolean } | null>(null)
+   useEffect(() => {
+     if (!placed || placed.paid) return
+@@ -101,9 +103,10 @@ export default function Menu() {
+   const shown = items.filter(i => i.name.toLowerCase().includes(search.toLowerCase()) && (!category || i.food_categories.category_name === category))
+   if (sort) shown.sort((a, b) => (sort === 'low' ? a.price - b.price : b.price - a.price))
+   const inCart = items.filter(i => cart[i.id])
+-  const subtotal = inCart.reduce((s, i) => s + i.price * cart[i.id], 0)
++  const gross = inCart.reduce((s, i) => s + i.price * cart[i.id], 0)
++  const subtotal = gross - Math.round(gross * off) / 100
+   const tax = subtotal * 0.05
+-  const nowTotal = orderNowItem ? orderNowItem.price * qty * 1.05 : 0
++  const nowTotal = orderNowItem ? orderNowItem.price * qty * (1 - off / 100) * 1.05 : 0
+   return (
+     <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-fixed bg-center p-4 lg:-mx-8 lg:px-8" style={{ backgroundImage: "linear-gradient(#0c0a09b3,#0c0a09d9), url('/menu-bg.jpg')" }}>
+       <Link to="/customer/dashboard" className="mb-3 inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold text-amber-100 hover:border-orange-400/70 hover:bg-orange-500/10">← Back to Dashboard</Link>
+@@ -122,6 +125,7 @@ export default function Menu() {
+       </div>
+       {mode === 'dineout' && <p className="my-3"><Link to="/book" className="underline">Book a table for later</Link></p>}
+       {mode === 'dineout' && scanned && <p role="status" className="card my-3 flex flex-wrap items-center gap-3 border-green-500 text-green-300">📍 Ordering for <b>Table {scanned.table_number}</b><button type="button" className="underline" onClick={() => { localStorage.removeItem('dineflow_table'); setSavedTable('') }}>Not your table?</button></p>}
++      <Coupon off={off} setOff={setOff} refresh={`${placed?.ref} ${orderNowItem?.id}`} />
+       {!hours.open && <p role="status" className="card my-3 border-amber-500 text-amber-300">🕒 {hours.message} You can still browse the menu.</p>}
+       <div className="my-4 flex flex-wrap gap-2">
+         <input className="field min-w-0 flex-1" placeholder="Search dishes" aria-label="Search dishes" value={search} onChange={e => setSearch(e.target.value)} />
+diff --git a/supabase/migrations/0017_report_ratings_coupons.sql b/supabase/migrations/0017_report_ratings_coupons.sql
+new file mode 100644
+index 0000000..6b03888
+--- /dev/null
++++ b/supabase/migrations/0017_report_ratings_coupons.sql
+@@ -0,0 +1,60 @@
++-- Ratings: one per dish per served order
++create table if not exists ratings (
++  order_id uuid not null references food_orders on delete cascade,
++  food_item_id uuid not null references food_items on delete cascade,
++  customer_id uuid not null default auth.uid() references profiles on delete cascade,
++  stars int not null check (stars between 1 and 5),
++  primary key (order_id, food_item_id));
++alter table ratings enable row level security;
++revoke all on ratings from anon, authenticated;
++grant select, insert on ratings to authenticated;
++create policy ratings_read on ratings for select to authenticated using (customer_id = auth.uid() or is_admin());
++create policy ratings_add on ratings for insert to authenticated with check (customer_id = auth.uid() and exists (
++  select 1 from food_orders o join food_order_items i on i.order_id = o.id
++  where o.id = ratings.order_id and i.food_item_id = ratings.food_item_id and o.customer_id = auth.uid() and o.order_status = 'served'));
++
++-- Coupons: each customer can use each code once
++create table if not exists coupons (code text primary key, percent int not null check (percent between 1 and 90), active boolean not null default true);
++create table if not exists coupon_claims (customer_id uuid primary key references profiles on delete cascade, code text not null references coupons);
++alter table coupons enable row level security;
++alter table coupon_claims enable row level security;
++revoke all on coupons, coupon_claims from anon, authenticated;
++insert into coupons values ('SAVE20', 20) on conflict do nothing;
++alter table food_orders add column if not exists coupon_code text, add column if not exists discount numeric(10,2) not null default 0;
++
++-- Claim a code (null just returns the current one). Returns the percent off.
++create or replace function claim_coupon(p_code text default null) returns int
++language plpgsql security definer set search_path = public as $$
++declare c coupons;
++begin
++  select * into c from coupons where active and code = coalesce(upper(trim(p_code)), (select code from coupon_claims where customer_id = auth.uid()));
++  if not found or exists (select 1 from food_orders where customer_id = auth.uid() and coupon_code = c.code and order_status <> 'cancelled') then
++    if p_code is null then return 0; end if;
++    raise exception 'This code is not valid or already used';
++  end if;
++  insert into coupon_claims values (auth.uid(), c.code) on conflict (customer_id) do update set code = excluded.code;
++  return c.percent;
++end $$;
++revoke execute on function claim_coupon from public, anon;
++grant execute on function claim_coupon to authenticated;
++
++-- Apply the claimed coupon on the server, whichever function creates the order
++create or replace function apply_coupon() returns trigger
++language plpgsql security definer set search_path = public as $$
++declare c coupons;
++begin
++  if coalesce(is_admin(), false) then return new; end if;
++  select co.* into c from coupon_claims cc join coupons co on co.code = cc.code and co.active where cc.customer_id = new.customer_id;
++  if not found then return new; end if;
++  delete from coupon_claims where customer_id = new.customer_id;
++  if exists (select 1 from food_orders where customer_id = new.customer_id and coupon_code = c.code and order_status <> 'cancelled') then return new; end if;
++  new.coupon_code := c.code;
++  new.discount := round(new.subtotal * c.percent / 100, 2);
++  new.subtotal := new.subtotal - new.discount;
++  new.tax_amount := round(new.subtotal * 0.05, 2);
++  new.total_amount := new.subtotal + new.tax_amount;
++  return new;
++end $$;
++drop trigger if exists food_orders_coupon on food_orders;
++create trigger food_orders_coupon before insert on food_orders for each row execute function apply_coupon();
++notify pgrst, 'reload schema';
