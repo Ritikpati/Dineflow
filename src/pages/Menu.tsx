@@ -105,9 +105,9 @@ export default function Menu() {
   const tax = subtotal * 0.05
   const nowTotal = orderNowItem ? orderNowItem.price * qty * 1.05 : 0
   return (
-    <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-fixed bg-center p-4 lg:-mx-8 lg:px-8" style={{ backgroundImage: "linear-gradient(#0c0a09b3,#0c0a09d9), url('/dine.jpg')" }}>
+    <div className="-m-4 min-h-screen bg-stone-950 bg-cover bg-fixed bg-center p-4 lg:-mx-8 lg:px-8" style={{ backgroundImage: "linear-gradient(#0c0a09b3,#0c0a09d9), url('/menu-bg.jpg')" }}>
       <Link to="/customer/dashboard" className="mb-3 inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold text-amber-100 hover:border-orange-400/70 hover:bg-orange-500/10">← Back to Dashboard</Link>
-      <div className="rounded-3xl border border-orange-500/30 bg-cover bg-center p-5 sm:p-8" style={{ backgroundImage: "linear-gradient(90deg, rgba(12,10,9,.9), rgba(124,45,18,.55) 55%, rgba(12,10,9,.2)), url('/hero.jpg')" }}>
+      <div className="rounded-3xl border border-orange-500/30 bg-cover bg-center p-5 sm:p-8" style={{ backgroundImage: "linear-gradient(90deg, rgba(12,10,9,.9), rgba(124,45,18,.55) 55%, rgba(12,10,9,.2)), url('/dine.jpg')" }}>
         <h1>Menu</h1>
         <div className="my-3 grid max-w-md grid-cols-2 gap-2" role="group" aria-label="How do you want to eat?">
           {([['food', '🍔', 'Food', 'Delivered to you'], ['dineout', '🍽️', 'Dineout', 'Eat at the restaurant']] as const).map(([key, icon, title, hint]) => (
