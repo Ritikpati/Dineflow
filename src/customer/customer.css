@@ -45,3 +45,20 @@
 .cd-btn-ghost:hover:not(:disabled) { border-color: rgb(251 146 60 / .7); background: rgb(251 146 60 / .08); }
 .cd-btn-danger { border-color: rgb(248 113 113 / .45); color: #fecaca; }
 .cd-btn-danger:hover:not(:disabled) { border-color: rgb(248 113 113); background: rgb(248 113 113 / .1); }
+/* wave the 👋 */
+@keyframes cd-wave { 0%, 60%, 100% { rotate: 0deg; } 10%, 30% { rotate: 18deg; } 20%, 40% { rotate: -10deg; } }
+.cd-wave { display: inline-block; transform-origin: 70% 70%; animation: cd-wave 2.5s ease-in-out 2; }
+
+/* pulse the 20% OFF badge */
+@keyframes cd-beat { 50% { scale: 1.15; } }
+.cd-beat { animation: cd-beat 1.4s ease-in-out infinite; }
+
+/* zoom pictures on hover */
+.cd-zoom img { transition: scale .5s ease; }
+.cd-zoom:hover img { scale: 1.1; }
+
+/* lift on hover (also works on cards that use cd-rise) */
+.cd-lift { transition: translate .3s ease, box-shadow .35s ease, border-color .35s ease; }
+.cd-lift:hover { translate: 0 -4px; }
+
+@media (prefers-reduced-motion: reduce) { .cd-zoom:hover img { scale: 1; } }
