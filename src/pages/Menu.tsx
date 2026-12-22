@@ -95,7 +95,7 @@ export default function Menu() {
     setBusy(false)
     if (error) return setNowMsg({ ok: false, text: error.code === '23505' ? 'That reference number was already used.' : error.message })
     if (kind === 'upi') setPlaced({ ref: data as string, paid: true })
-    setNowMsg({ ok: true, text: `✅ Order ${data} placed successfully for table ${table.table_number}. ${kind === 'cod' ? 'The kitchen has it. Pay cash at the table.' : 'Payment received.'}` })
+    setNowMsg({ ok: true, text: `✅ Order ${data} placed successfully for table ${table.table_number}. ${kind === 'cod' ? 'The kitchen has it. Pay cash at the table.' : 'Payment is waiting to be checked.'}` })
   }
 
   const shown = items.filter(i => i.name.toLowerCase().includes(search.toLowerCase()) && (!category || i.food_categories.category_name === category))
