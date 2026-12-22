@@ -57,3 +57,15 @@ button:active:not(:disabled), a:active { transform: scale(.97); }
 
 /* slim orange scrollbars */
 * { scrollbar-width: thin; scrollbar-color: #f97316 transparent; }
+/* 1. Add-to-cart button bounces when an item is added */
+@keyframes bump { 40% { scale: 1.18; } }
+.btn.\!bg-green-600 { animation: bump .35s ease; }
+
+/* 2. Success and status messages slide in */
+[role="status"]:not(:empty) { animation: rise .4s ease backwards; }
+
+/* 3. Cards further down appear as you scroll to them */
+@supports (animation-timeline: view()) {
+  .card { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
+  .fixed.inset-0 > .card { animation: pop .3s ease backwards; animation-timeline: auto; }
+}
